@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://notbs.org/brand/horizontal-dark.svg">
+  <img src="https://notbs.org/brand/horizontal-light.svg" alt="Not Another Business System" width="420">
+</picture>
+
 # Not Another Business System Platform
 
 Self-host the open-source ERP [Not Another Business System](https://github.com/notbs-org/core) with `nabsctl`,

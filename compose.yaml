@@ -456,8 +456,6 @@ services:
     image: *registry
     network_mode: service:registry-peer
     restart: unless-stopped
-    labels:
-      nabs.models.revision: ${NABS_MODELS_REVISION:-}
     environment:
       <<: *identity-env
       NABS_WORKSPACE_INTENT_CONFIG: /etc/nabs/workspace-models.json
@@ -480,6 +478,8 @@ services:
       - ${NABS_STATE}/secrets/model-gateway.key:/run/nabs/model-gateway.key:ro
       - registry-ledger:/var/lib/nabs
     healthcheck: *owner-health
+    labels:
+      nabs.models.revision: ${NABS_MODELS_REVISION:-}
     depends_on:
       <<: *owner-ready
       registry-ledger-owner:

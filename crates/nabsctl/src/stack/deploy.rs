@@ -274,7 +274,7 @@ pub fn run(
     };
     generate::workspace_config(&dir, &selection)?;
     // The deploy file has no model: the assistant is off rather than answering from a test model.
-    generate::without_model(&dir)?;
+    generate::model_settings(&dir, false)?;
     let maintenance = dir.join("maintenance");
     if !maintenance.is_dir() {
         DirBuilder::new().mode(0o755).create(&maintenance)?;

@@ -200,22 +200,6 @@ pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Resu
     replace(dir, selection.workspace_config_name(), &data, MOUNTED)
 }
 
-/// Switch the Workspace assistant off: `workspace-models.json` without its model settings, as
-/// `deploy-init` writes it (its deploy file has no model). Registry then answers that the
-/// assistant is off instead of asking a model.
-pub(super) fn without_model(dir: &Path) -> Result<(), StackError> {
-    let name = "workspace-models.json";
-    let bytes = super::read_limited(&dir.join(name), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
-    let mut config: serde_json::Map<String, Value> =
-        serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)?;
-    if config.remove("model").is_none() {
-        return Ok(());
-    }
-    let mut data = serde_json::to_vec_pretty(&config).map_err(|_| StackError::Encode)?;
-    data.push(b'\n');
-    replace(dir, name, &data, MOUNTED)
-}
-
 /// Bring an existing stack directory to this release: append the generated settings that
 /// compose.env lacks (existing values stay) and give the generated administrator the
 /// permissions of `administrator` (the release's administrator.json) and name the managed
@@ -586,7 +570,7 @@ fn assistant_model() -> Value {
 
 /// Let the assistant's model in `workspace-models.json` follow the operator's model provider
 /// (`provider`): without one the model settings go, so Registry answers that the assistant is
-/// off instead of asking a model, as `deploy-init` does for the deploy file; with one, missing
+/// off instead of asking a model (also `deploy-init`: the deploy file has no model); with one, missing
 /// settings come back with the defaults and edited ones stay. Returns whether settings went.
 pub(super) fn model_settings(dir: &Path, provider: bool) -> Result<bool, StackError> {
     let name = "workspace-models.json";

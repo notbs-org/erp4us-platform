@@ -1,31 +1,31 @@
 /* Presentation only. The provider retains its templates, inputs and actions. */
 .login-pf #keycloak-bg {
-    --erp-canvas: #f4f6f8;
-    --erp-ink: #182230;
-    --erp-edge: #dde3ea;
-    --erp-primary: #216f76;
-    --erp-primary-hover: #1c6268;
-    --erp-on-primary: #fff;
-    --erp-focus: #216f76;
-    --erp-panel: #e6f1f1;
-    --erp-muted: #526379;
-    --erp-link: #216f76;
-    background: var(--erp-canvas);
+    --nabs-canvas: #f4f6f8;
+    --nabs-ink: #182230;
+    --nabs-edge: #dde3ea;
+    --nabs-primary: #216f76;
+    --nabs-primary-hover: #1c6268;
+    --nabs-on-primary: #fff;
+    --nabs-focus: #216f76;
+    --nabs-panel: #e6f1f1;
+    --nabs-muted: #526379;
+    --nabs-link: #216f76;
+    background: var(--nabs-canvas);
     min-block-size: 100vh;
     height: auto;
 }
 
 .login-pf.pf-v5-theme-dark #keycloak-bg {
-    --erp-canvas: #111820;
-    --erp-ink: #e7ebf0;
-    --erp-edge: #33414d;
-    --erp-primary: #65b8c1;
-    --erp-primary-hover: #83c8cc;
-    --erp-on-primary: #111820;
-    --erp-focus: #78c5ca;
-    --erp-panel: #19252f;
-    --erp-muted: #a4b2c4;
-    --erp-link: #83c8cc;
+    --nabs-canvas: #111820;
+    --nabs-ink: #e7ebf0;
+    --nabs-edge: #33414d;
+    --nabs-primary: #65b8c1;
+    --nabs-primary-hover: #83c8cc;
+    --nabs-on-primary: #111820;
+    --nabs-focus: #78c5ca;
+    --nabs-panel: #19252f;
+    --nabs-muted: #a4b2c4;
+    --nabs-link: #83c8cc;
 }
 
 #keycloak-bg .pf-v5-c-login {
@@ -51,7 +51,7 @@
 
 /* The realm name stays in the markup for assistive technology; the lockup shows it. */
 #keycloak-bg #kc-header-wrapper {
-    color: var(--erp-ink) !important; /* Override the parent's forced light title. */
+    color: var(--nabs-ink) !important; /* Override the parent's forced light title. */
     font-size: 0;
     line-height: 0;
 }
@@ -82,14 +82,14 @@
 }
 
 #keycloak-bg .pf-v5-c-login__main {
-    border: 1px solid var(--erp-edge);
+    border: 1px solid var(--nabs-edge);
     border-radius: .75rem;
     box-shadow: 0 6px 22px rgb(16 24 40 / 13%);
     overflow-wrap: anywhere;
 }
 
 #keycloak-bg .pf-v5-c-login__main-header {
-    border-block-start: .2rem solid var(--erp-primary);
+    border-block-start: .2rem solid var(--nabs-primary);
     border-start-start-radius: .7rem;
     border-start-end-radius: .7rem;
 }
@@ -104,19 +104,19 @@
 }
 
 #keycloak-bg .pf-v5-c-button.pf-m-primary {
-    --pf-v5-c-button--m-primary--BackgroundColor: var(--erp-primary);
-    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--erp-primary-hover);
-    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--erp-primary);
-    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--erp-primary-hover);
-    --pf-v5-c-button--m-primary--Color: var(--erp-on-primary);
-    --pf-v5-c-button--m-primary--hover--Color: var(--erp-on-primary);
-    --pf-v5-c-button--m-primary--focus--Color: var(--erp-on-primary);
-    --pf-v5-c-button--m-primary--active--Color: var(--erp-on-primary);
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--nabs-primary);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--nabs-primary-hover);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--nabs-primary);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--nabs-primary-hover);
+    --pf-v5-c-button--m-primary--Color: var(--nabs-on-primary);
+    --pf-v5-c-button--m-primary--hover--Color: var(--nabs-on-primary);
+    --pf-v5-c-button--m-primary--focus--Color: var(--nabs-on-primary);
+    --pf-v5-c-button--m-primary--active--Color: var(--nabs-on-primary);
 }
 
 #keycloak-bg :is(a, button, input, select):focus-visible,
 #keycloak-bg .pf-v5-c-form-control:has(:focus-visible) {
-    outline: 2px solid var(--erp-focus);
+    outline: 2px solid var(--nabs-focus);
     outline-offset: 2px;
 }
 
@@ -132,8 +132,8 @@
         grid-area: network;
         align-self: stretch;
         min-block-size: 26rem;
-        background: var(--erp-panel) url("../img/process-flow.svg") no-repeat center / min(92%, 36rem) auto;
-        border: 1px solid var(--erp-edge);
+        background: var(--nabs-panel) url("../img/process-flow.svg") no-repeat center / min(92%, 36rem) auto;
+        border: 1px solid var(--nabs-edge);
         border-radius: 1rem;
     }
 }
@@ -148,12 +148,12 @@
 #keycloak-bg .nabs-footer {
     margin: 0;
     padding: 0 clamp(1rem, 5vw, 2rem) 1.25rem;
-    color: var(--erp-muted);
+    color: var(--nabs-muted);
     font-size: .875rem;
 }
 
 #keycloak-bg .nabs-footer a {
-    color: var(--erp-link);
+    color: var(--nabs-link);
 }
 
 /* Public demo (nabs-demo-v1): the account as a small hint card below the form. */
@@ -161,8 +161,8 @@
     display: grid;
     gap: .5rem;
     padding: .875rem 1rem 1rem;
-    background: var(--erp-panel);
-    border: 1px solid var(--erp-edge);
+    background: var(--nabs-panel);
+    border: 1px solid var(--nabs-edge);
     border-radius: .5rem;
 }
 
@@ -172,6 +172,6 @@
 }
 
 #keycloak-bg #nabs-demo .nabs-demo__reset {
-    color: var(--erp-muted);
+    color: var(--nabs-muted);
     font-size: .875rem;
 }

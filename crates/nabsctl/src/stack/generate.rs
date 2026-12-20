@@ -7,7 +7,7 @@ use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::Write,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use rcgen::{
@@ -67,6 +67,9 @@ const MAIL_FILE: &str = "mail.json";
 /// Documents' mail analysis: the gateway's fast route and a monthly token limit. Used once a
 /// model provider is configured (see compose.yaml); the operator may edit it.
 const MAIL_ANALYSIS_FILE: &str = "mail-analysis.json";
+/// Documents' search embeddings: the gateway's `embedding` route. Used once the operator's
+/// model provider configuration has that route (see compose.yaml); written on every start.
+const EMBEDDING_FILE: &str = "embedding.json";
 /// The key that seals mailbox passwords set in Administration
 /// (`NABS_DOCUMENTS_MAIL_KEY_FILE`); 32 random bytes, never replaced once written.
 const MAIL_KEY: &str = "documents-mail.key";
@@ -77,11 +80,27 @@ const INTAKE_KEY: &str = "procurement-intake.key";
 
 /// Create the mail key, the intake key and the mail analysis settings of an installation that
 /// lacks them; an existing key stays, since the stored mailbox passwords cannot be read without
-/// the mail key, and existing settings stay as the operator left them.
+/// the mail key, and existing settings stay as the operator left them. The embedding settings
+/// are written each time from compose.env (`NABS_EMBEDDING_DIMENSIONS`, optional).
 pub(super) fn keys(dir: &Path) -> Result<(), StackError> {
     if fs::symlink_metadata(dir.join(MAIL_ANALYSIS_FILE)).is_err() {
         write_json(dir, MAIL_ANALYSIS_FILE, &mail_analysis(), MOUNTED)?;
     }
+    let env = fs::read_to_string(dir.join("compose.env")).unwrap_or_default();
+    let dimensions = super::env_value(&env, "NABS_EMBEDDING_DIMENSIONS")
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .parse::<std::num::NonZeroU16>()
+                .map_err(|_| StackError::Refused(format!(
+                    "NABS_EMBEDDING_DIMENSIONS in compose.env must be a vector size such as 1024, not {value}"
+                )))
+        })
+        .transpose()?;
+    let mut data =
+        serde_json::to_vec_pretty(&embedding(dimensions)).map_err(|_| StackError::Encode)?;
+    data.push(b'\n');
+    replace(dir, EMBEDDING_FILE, &data, MOUNTED)?;
     let secrets = dir.join("secrets");
     for name in [MAIL_KEY, INTAKE_KEY] {
         if fs::symlink_metadata(secrets.join(name)).is_ok() {
@@ -519,10 +538,10 @@ fn workspace_models() -> Value {
             "scope": {"tenant": TENANT, "organization": ORGANIZATION},
             "egress": "trusted_https",
             "calls_per_minute": 12,
-            "routes": {"assistant": "erp-assistant", "reasoning": "erp-reasoning"},
+            "routes": {"assistant": "assistant", "reasoning": "reasoning"},
             "profiles": {
-                "erp-assistant": profile("erp-assistant", 100_000, 300_000),
-                "erp-reasoning": profile("erp-reasoning", 150_000, 650_000),
+                "assistant": profile("assistant", 100_000, 300_000),
+                "reasoning": profile("reasoning", 150_000, 650_000),
             },
             "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
             "budget": {
@@ -542,7 +561,7 @@ fn mail_analysis() -> Value {
             "connect_host": "model-gateway",
             "ca_file": "/etc/nabs/model-gateway-ca.der",
         },
-        "model": "erp-fast",
+        "model": "fast",
         "secret_file": "/run/nabs/model-gateway.key",
         "json_mode": true,
         "max_input_tokens": 4096,
@@ -551,6 +570,52 @@ fn mail_analysis() -> Value {
         "calls_per_minute": 10,
         "timeout_seconds": 20,
     })
+}
+
+/// Documents' search embeddings through the gateway's `embedding` route, reached like the mail
+/// analysis. Without `dimensions`, Documents takes the vector size from the model's answers.
+fn embedding(dimensions: Option<std::num::NonZeroU16>) -> Value {
+    let mut settings = json!({
+        "endpoint": {
+            "origin": format!("https://{GATEWAY_HOST}:4000"),
+            "connect_host": "model-gateway",
+            "ca_file": "/etc/nabs/model-gateway-ca.der",
+        },
+        "model": "embedding",
+        "max_input_tokens": 8192,
+        "secret_file": "/run/nabs/model-gateway.key",
+    });
+    if let Some(dimensions) = dimensions {
+        settings["dimensions"] = Value::from(dimensions.get());
+    }
+    settings
+}
+
+/// The model routes before they had neutral names, and their names now.
+const RENAMED_ROUTES: [(&str, &str); 3] = [
+    ("erp-assistant", "assistant"),
+    ("erp-reasoning", "reasoning"),
+    ("erp-fast", "fast"),
+];
+
+/// Give the model routes their neutral names in `files` (the operator's model provider
+/// configuration and the generated model settings); returns the files that changed.
+pub(super) fn rename_routes(files: &[PathBuf]) -> Result<Vec<PathBuf>, StackError> {
+    let mut changed = Vec::new();
+    for path in files {
+        let Ok(text) = fs::read_to_string(path) else {
+            continue;
+        };
+        let renamed = RENAMED_ROUTES
+            .iter()
+            .fold(text.clone(), |text, (old, new)| text.replace(old, new));
+        if renamed != text {
+            // Writing in place keeps the file's owner and mode.
+            fs::write(path, renamed)?;
+            changed.push(path.clone());
+        }
+    }
+    Ok(changed)
 }
 
 /// A new administrator subject; Keycloak keeps it as the user ID.

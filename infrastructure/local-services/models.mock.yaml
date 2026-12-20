@@ -1,6 +1,6 @@
 # Synthetic default: the model profiles route to the local mock. No upstream, no key.
 model_list:
-  - model_name: erp-assistant
+  - model_name: assistant
     litellm_params:
       model: openai/fixture-assistant
       api_base: &base http://model-mock:8000/v1
@@ -11,7 +11,7 @@ model_list:
       mode: chat
       max_input_tokens: 8192
       max_output_tokens: 512
-  - model_name: erp-reasoning
+  - model_name: reasoning
     litellm_params:
       model: openai/fixture-reasoning
       api_base: *base
@@ -20,7 +20,7 @@ model_list:
       rpm: 10
     model_info: *chat
   # The cheap, fast route: Documents' mail analysis.
-  - model_name: erp-fast
+  - model_name: fast
     litellm_params:
       model: openai/fixture-assistant
       api_base: *base
@@ -28,6 +28,17 @@ model_list:
       timeout: 10
       rpm: 30
     model_info: *chat
+  # Documents' search embeddings: deterministic vectors of 1024 numbers.
+  - model_name: embedding
+    litellm_params:
+      model: openai/fixture-embedding
+      api_base: *base
+      api_key: *key
+      timeout: 10
+      rpm: 120
+    model_info:
+      mode: embedding
+      max_input_tokens: 8192
 
 router_settings:
   num_retries: 0

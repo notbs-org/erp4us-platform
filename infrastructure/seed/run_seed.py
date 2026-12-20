@@ -5,13 +5,11 @@ temporary administrator in Registry; this runner adds a temporary Keycloak clien
 sign that user in, takes one access token, runs the seed against Master Data, Inventory and
 Sales (and Procurement, Documents and Manufacturing when they run and the seed can fill
 them), and deletes the
-client again. Standard input: one JSON line with username, password,
-profile, tenant and organization, and optionally `organizations`: the installation's companies the
-temporary administrator may fill. When the profile is machine-builder, the seed names its demo
-companies (DEMO_COMPANIES) and two organizations are given, each company goes into its own
-organization, the first (German) one into the installation's own company. Standard output: the
-seed's JSON summary of the first company, with `companies` listing each loaded company. Exit status 3:
-a company already has data of its own. Environment (from identity-setup): KEYCLOAK_URL,
+client again. Standard input: one JSON line with username, password, tenant and `companies`:
+the demo companies the temporary administrator may fill, each a seed profile and its
+organization, the installation's own first. A profile this release's seed lacks is left out.
+Standard output: the seed's JSON summary of the first company, with `companies` listing each
+loaded company. Exit status 3: a company already has data of its own. Environment (from identity-setup): KEYCLOAK_URL,
 KEYCLOAK_ADMIN_PASSWORD. Prints no secret.
 """
 
@@ -68,8 +66,10 @@ def ok(result, what):
 
 def main():
     config = json.loads(sys.stdin.readline())
-    if config["profile"] not in getattr(seed_master_data, "PROFILES", {config["profile"]: None}):
-        sys.exit(f"demo-data: this release's seed has no profile {config['profile']}; update with nabsctl update")
+    companies = [(company["profile"], company["organization"]) for company in config["companies"]
+                 if company["profile"] in seed_master_data.PROFILES]
+    if not companies:
+        sys.exit("demo-data: this release's seed has none of the demo profiles; update with nabsctl update")
     admin = ok(call("POST", f"{KEYCLOAK}/realms/master/protocol/openid-connect/token", form={
         "grant_type": "password", "client_id": "admin-cli", "username": "admin",
         "password": os.environ["KEYCLOAK_ADMIN_PASSWORD"]}), "Keycloak sign-in")["access_token"]
@@ -91,11 +91,6 @@ def main():
         token = ok(call("POST", f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/token", form={
             "grant_type": "password", "client_id": client_id, "username": config["username"],
             "password": config["password"]}), "the temporary sign-in")["access_token"]
-        organizations = config.get("organizations") or [config["organization"]]
-        profiles = [config["profile"]]
-        companies = getattr(seed_master_data, "DEMO_COMPANIES", ())
-        if config["profile"] == "machine-builder" and len(companies) > 1 and len(organizations) > 1:
-            profiles = list(companies)
         extra = []
         optional = []
         for name in getattr(seed_master_data, "HISTORY_SERVICES", ()):
@@ -109,7 +104,7 @@ def main():
             extra += [f"--{name}-url", url]
         os.environ["NABS_SEED_TOKEN"] = token
         loaded = []
-        for profile, organization in zip(profiles, organizations):
+        for profile, organization in companies:
             # Registry's role assignment reaches every owner within seconds, but each owner
             # reloads it on its own: wait until all that the seed writes accept the token.
             scope = {"X-Nabs-Tenant": config["tenant"], "X-Nabs-Organization": organization}

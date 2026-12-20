@@ -20,17 +20,17 @@ fn mode(path: &Path) -> u32 {
 
 #[test]
 fn hosts_follow_the_workspace_origin_rule() {
-    for host in ["nabs.localhost", "erp.example.com", "a-1.b2.test"] {
+    for host in ["nabs.localhost", "nabs.example.com", "a-1.b2.test"] {
         assert!(valid_host(host), "{host}");
     }
     for host in [
         "localhost",
         "Erp.example.com",
-        "-erp.example.com",
-        "erp..example.com",
-        "erp.example.com.",
-        "erp.example.1com",
-        "erp_1.example.com",
+        "-nabs.example.com",
+        "nabs..example.com",
+        "nabs.example.com.",
+        "nabs.example.1com",
+        "nabs_1.example.com",
         "127.0.0.1",
     ] {
         assert!(!valid_host(host), "{host}");
@@ -115,8 +115,27 @@ fn init_writes_a_private_complete_stack_once() {
     assert_eq!(fs::read(dir.join("secrets/mail.json")).unwrap(), b"");
     let analysis: Value =
         serde_json::from_slice(&fs::read(dir.join("mail-analysis.json")).unwrap()).unwrap();
-    assert_eq!(analysis["model"], "erp-fast");
+    assert_eq!(analysis["model"], "fast");
     assert_eq!(analysis["endpoint"]["connect_host"], "model-gateway");
+    let embedding: Value =
+        serde_json::from_slice(&fs::read(dir.join("embedding.json")).unwrap()).unwrap();
+    assert_eq!(embedding["model"], "embedding");
+    assert_eq!(embedding["endpoint"], analysis["endpoint"]);
+    // Documents learns the vector size unless compose.env names it.
+    assert!(embedding.get("dimensions").is_none());
+    let mut env = fs::read_to_string(dir.join("compose.env")).unwrap();
+    env.push_str("NABS_EMBEDDING_DIMENSIONS=1536\n");
+    fs::write(dir.join("compose.env"), &env).unwrap();
+    generate::keys(&dir).unwrap();
+    let sized: Value =
+        serde_json::from_slice(&fs::read(dir.join("embedding.json")).unwrap()).unwrap();
+    assert_eq!(sized["dimensions"], 1536);
+    fs::write(dir.join("compose.env"), env.replace("=1536", "=many")).unwrap();
+    assert!(matches!(generate::keys(&dir), Err(StackError::Refused(_))));
+    fs::write(dir.join("compose.env"), env.replace("=1536", "=")).unwrap();
+    let models: Value =
+        serde_json::from_slice(&fs::read(dir.join("workspace-models.json")).unwrap()).unwrap();
+    assert_eq!(models["model"]["routes"]["assistant"], "assistant");
     assert_eq!(mode(&dir.join("mail-analysis.json")), 0o644);
     // An installation from before the mail analysis gets it; an edited one stays.
     fs::remove_file(dir.join("mail-analysis.json")).unwrap();
@@ -172,7 +191,7 @@ fn init_writes_a_private_complete_stack_once() {
     assert_eq!(again.action, "unchanged");
     assert_eq!(fs::read(dir.join("compose.env")).unwrap(), before);
     let other = InitOptions {
-        host: Some("erp.example.com".to_owned()),
+        host: Some("nabs.example.com".to_owned()),
         ..InitOptions::default()
     };
     assert!(matches!(init(&root, &other), Err(StackError::Conflict(_))));
@@ -230,18 +249,21 @@ fn workspace_settings_follow_the_profile_and_keep_rollback_sign_in() {
 fn custom_port_is_part_of_every_origin() {
     let (_parent, root) = root();
     let options = InitOptions {
-        host: Some("erp.example.com".to_owned()),
+        host: Some("nabs.example.com".to_owned()),
         port: Some(8443),
         listen: Some("0.0.0.0".parse().unwrap()),
     };
     assert_eq!(
         init(&root, &options).unwrap().url,
-        "https://erp.example.com:8443"
+        "https://nabs.example.com:8443"
     );
     let dir = root.join(STATE);
     let policy: Value =
         serde_json::from_slice(&fs::read(dir.join("identity-policy.json")).unwrap()).unwrap();
-    assert_eq!(policy["issuer"], "https://erp.example.com:8443/realms/nabs");
+    assert_eq!(
+        policy["issuer"],
+        "https://nabs.example.com:8443/realms/nabs"
+    );
     let env = fs::read_to_string(dir.join("compose.env")).unwrap();
     assert!(env.contains("NABS_PORT=8443\n") && env.contains("NABS_LISTEN=0.0.0.0\n"));
 }
@@ -375,7 +397,7 @@ fn refresh_adds_missing_settings_and_the_release_permissions_and_keeps_the_rest(
 fn keycloak_admin_console_stays_on_loopback_unless_exposed() {
     let install = Install {
         schema_version: SCHEMA_VERSION,
-        host: "erp.example.com".into(),
+        host: "nabs.example.com".into(),
         port: 443,
         listen: "0.0.0.0".parse().unwrap(),
         admin_subject: Uuid::from_u128(1),
@@ -383,7 +405,7 @@ fn keycloak_admin_console_stays_on_loopback_unless_exposed() {
     let [loopback] = &install.admin_endpoints(false)[..] else {
         panic!("one admin endpoint");
     };
-    assert_eq!(loopback.url, "https://erp.example.com:8444/admin/");
+    assert_eq!(loopback.url, "https://nabs.example.com:8444/admin/");
     assert_eq!(loopback.listen, LOOPBACK);
     assert!(!loopback.exposed);
     let [exposed] = &install.admin_endpoints(true)[..] else {
@@ -433,21 +455,70 @@ fn reset_needs_a_disposable_deployment_and_the_typed_host() {
 }
 
 #[test]
-fn mail_analysis_follows_the_model_provider() {
-    assert_eq!(mail_analysis("NABS_LISTEN=127.0.0.1\n"), None);
-    assert_eq!(mail_analysis("NABS_MODEL_GATEWAY_CONFIG=\n"), None);
+fn model_features_follow_the_model_provider() {
+    let embedding_route = "model_list:\n  - model_name: fast\n  - model_name: embedding\n";
+    let features = |env: &str, provider: Option<&str>| -> Vec<&str> {
+        model_features(env, provider)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert!(features("NABS_LISTEN=127.0.0.1\n", Some(embedding_route)).is_empty());
+    assert!(features("NABS_MODEL_GATEWAY_CONFIG=\n", None).is_empty());
     let provider = "NABS_MODEL_GATEWAY_CONFIG=/srv/models.yaml\n";
     assert_eq!(
-        mail_analysis(provider),
-        Some("/etc/nabs/mail-analysis.json")
+        model_features(provider, Some("  - model_name: fast\n")),
+        [(
+            "DOCUMENTS_MAIL_ANALYSIS_CONFIG",
+            "/etc/nabs/mail-analysis.json"
+        )]
     );
+    // Embeddings only with the provider's embedding route.
+    assert_eq!(
+        model_features(provider, Some(embedding_route))[1],
+        ("DOCUMENTS_EMBEDDING_CONFIG", "/etc/nabs/embedding.json")
+    );
+    assert!(has_embedding_route("- model_name: \"embedding\"\n"));
+    assert!(!has_embedding_route("  - model_name: embedding-large\n"));
     // compose.env decides when it says so: off, or on with the test model.
     assert_eq!(
-        mail_analysis(&format!("{provider}DOCUMENTS_MAIL_ANALYSIS_CONFIG=off\n")),
-        None
+        features(
+            &format!(
+                "{provider}DOCUMENTS_MAIL_ANALYSIS_CONFIG=off\nDOCUMENTS_EMBEDDING_CONFIG=off\n"
+            ),
+            Some(embedding_route)
+        ),
+        Vec::<&str>::new()
+    );
+    assert!(
+        features(
+            "NABS_MODEL_GATEWAY_CONFIG_X=/a\n# NABS_MODEL_GATEWAY_CONFIG=/b\n",
+            Some(embedding_route)
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn update_renames_the_model_routes_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = dir.path().join("models.yaml");
+    fs::write(
+        &provider,
+        "model_list:\n  - model_name: erp-assistant\n  - model_name: erp-fast\n",
+    )
+    .unwrap();
+    fs::set_permissions(&provider, fs::Permissions::from_mode(0o600)).unwrap();
+    let missing = dir.path().join("mail-analysis.json");
+    let files = [provider.clone(), missing];
+    assert_eq!(
+        generate::rename_routes(&files).unwrap(),
+        std::slice::from_ref(&provider)
     );
     assert_eq!(
-        mail_analysis("NABS_MODEL_GATEWAY_CONFIG_X=/a\n# NABS_MODEL_GATEWAY_CONFIG=/b\n"),
-        None
+        fs::read_to_string(&provider).unwrap(),
+        "model_list:\n  - model_name: assistant\n  - model_name: fast\n"
     );
+    assert_eq!(mode(&provider), 0o600);
+    assert!(generate::rename_routes(&files).unwrap().is_empty());
 }

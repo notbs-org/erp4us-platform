@@ -61,9 +61,16 @@ the users API of Registry (`/v1/admin/users`, `/v1/admin/roles`). Keycloak keeps
 accounts; Registry keeps who has which role and writes the effective grants to the
 `identity-principals` volume, which every owner re-reads within seconds. On its first
 start Registry gives `admin` the Administrator role. Registry reaches Keycloak with the
-client `nabs-users` (realm-management `view-users`, `manage-users`, `view-events`),
-whose secret `KEYCLOAK_USERS_CLIENT_SECRET` is in `compose.env`; `identity-setup` creates
-or updates that client on every start.
+client `nabs-users` (realm-management `view-users`, `manage-users`, `view-events`,
+`view-clients`, `manage-clients`), whose secret `KEYCLOAK_USERS_CLIENT_SECRET` is in
+`compose.env`; `identity-setup` creates or updates that client on every start.
+
+Other systems (for example a CAD import) use **API accesses** (Administration → API
+accesses, `/v1/admin/api-accesses`): Registry creates one Keycloak client per access with
+the client credentials grant and gives it the chosen roles, never user management. The
+secret is shown once; rotate or delete the access there. Such a system asks
+`https://<host>/realms/nabs/protocol/openid-connect/token` for a token
+(`grant_type=client_credentials`); see `docs/api-access.md` in core.
 
 For the first administrator and for scripts, the same works on the command line while
 the stack runs: `nabsctl user add --email E --first-name F --last-name L --role purchasing`

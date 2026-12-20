@@ -3,7 +3,7 @@
 Creates or updates the confidential client `nabs-users` in the `nabs` realm with the
 secret from compose.env and the `kc-admin-api` client scope, gives its service account
 only the realm-management roles that user management needs (view-users, manage-users,
-view-events), records sign-in events for "last sign-in" and sets the sign-in session times
+view-events, and view-clients, manage-clients for the API accesses of other systems), records sign-in events for "last sign-in" and sets the sign-in session times
 (signed out after 2 hours without activity, at the latest after 12 hours). New and existing installations take this same path, and running it
 again changes nothing. Signs in with the bootstrap Keycloak administrator.
 Environment: KEYCLOAK_URL, KEYCLOAK_ADMIN_PASSWORD, USERS_CLIENT_SECRET. Prints no secret.
@@ -27,7 +27,7 @@ import urllib.request
 BASE = os.environ["KEYCLOAK_URL"].rstrip("/")
 REALM = "nabs"
 CLIENT = "nabs-users"
-ROLES = ("view-users", "manage-users", "view-events")
+ROLES = ("view-users", "manage-users", "view-events", "view-clients", "manage-clients")
 ADMIN_API_SCOPE = "kc-admin-api"
 SECRET = os.environ["USERS_CLIENT_SECRET"].strip()
 DEADLINE = time.monotonic() + int(os.environ.get("WAIT_SECONDS", "300"))

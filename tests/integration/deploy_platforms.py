@@ -14,8 +14,8 @@ Usage (on a disposable Docker host, synthetic data only):
 
 Each run proves: the init service generated every secret, every service is healthy, the
 Workspace answers on the host name, `admin` signs in through Keycloak with NABS_ADMIN_PASSWORD
-and must replace it, Master Data stores and returns an article, the Registry assistant answers
-through the built-in test model (no AI provider), sign-out ends the Keycloak session, only the
+and must replace it, Master Data stores and returns an article, the Registry assistant says it is off (no
+model, no test model), sign-out ends the Keycloak session, only the
 proxy publishes ports and those on loopback, then a full restart and a redeploy of the same
 reference keep data, settings and credentials.
 """
@@ -455,23 +455,25 @@ def prove_first(platform, password):
         raise RuntimeError(f"The Keycloak console must not be served on the Workspace address: HTTP {status}")
     log("(2) Workspace at https://" + HOST + " with Keycloak as issuer; no Keycloak console there")
     token, changed = self_host.sign_in(site, "admin", password)
+    if not changed:
+        raise RuntimeError("Keycloak did not ask to replace NABS_ADMIN_PASSWORD at the first sign-in")
     call = self_host.Api(site, token)
     article = call.ok(201, "POST", "/v1/articles:register", {"sku": "DP-PUMP", "name": "Synthetic pump"})
     read = call.ok(200, "GET", f"/v1/articles/{article['id']}")
     if read.get("sku", read.get("article", {}).get("sku")) != "DP-PUMP":
         raise RuntimeError(f"Master Data returned another article: {read!r:.300}")
-    log(f"(3) admin signed in with NABS_ADMIN_PASSWORD{' and set a new password' if changed else ''}; "
+    log("(3) admin signed in with NABS_ADMIN_PASSWORD and had to set a new password; "
         f"article {article['id']} "
         "created and read back")
     answer = call.ok(200, "POST", "/v1/workspace/goals",
                      {"text": "Which parts mention Synthetic pump?", "mode": "assistant_v1", "allow_model": True})
-    if answer.get("kind") != "assistant_answer" or "DP-PUMP" not in answer.get("answer", ""):
-        raise RuntimeError(f"Unexpected assistant result: {json.dumps(answer)[:600]}")
-    log("(4) The assistant answered through the built-in test model; no AI provider configured")
+    if answer.get("kind") != "clarification" or answer.get("reason") != "model_disabled":
+        raise RuntimeError(f"The assistant must be off without a model: {json.dumps(answer)[:600]}")
+    log("(4) The assistant is off and says so; no model, no test model")
     self_host.sign_out(site)
     log("(5) Signed out; the Keycloak session ended")
     private(platform)
-    return {"password": changed or password, "article": article["id"],
+    return {"password": changed, "article": article["id"],
             "env": hashlib.sha256(platform.state_file("compose.env").encode()).hexdigest()}
 
 

@@ -5,6 +5,8 @@
 //! - images come from images.lock, written into the file;
 //! - every business area runs; the operator and diagnostics services do not (the
 //!   diagnostics panel needs the host agent of `nabsctl`);
+//! - there is no model: no test model, no gateway and no budget ledger, so the assistant is
+//!   off and says so (`nabs-init` leaves the model out of the Workspace settings);
 //! - a bind mount becomes a named configuration volume per service and target directory, which
 //!   the `nabs-init` service fills (`nabsctl deploy-init`): no file of the host, no relative path;
 //! - a generated secret is not interpolated by Compose: the service starts through `run.sh`,
@@ -34,12 +36,10 @@ const RUN: &str = "/opt/nabs";
 /// Directories of the deployment directory that services mount whole.
 const STACK_TREES: [&str; 1] = ["maintenance"];
 /// Operator overrides of `nabsctl`'s compose.env that the deploy file leaves at their default.
-const DEFAULTED: [&str; 4] = [
-    "NABS_MODEL_GATEWAY_CONFIG",
-    "NABS_MODEL_PROVIDER_KEY_FILE",
-    "NABS_DOCUMENTS_MAIL_FILE",
-    "NABS_MODEL_EGRESS_INTERNAL",
-];
+const DEFAULTED: [&str; 2] = ["NABS_DOCUMENTS_MAIL_FILE", "NABS_MODEL_EGRESS_INTERNAL"];
+/// Services of compose.yaml the deploy file leaves out: the test model must never answer real
+/// users, and without a model the gateway and the budget ledger have nothing to do.
+const WITHOUT_MODEL: [&str; 3] = ["model-mock", "model-gateway", "registry-ledger"];
 
 const HEADER: &str = "\
 # Not Another Business System for Coolify and Portainer: deploy this file from the Git repository
@@ -340,6 +340,9 @@ pub(crate) fn generate(
     let mut out_services = Mapping::new();
     for (name, service) in services {
         let name = name.as_str().ok_or("service names are strings")?.to_owned();
+        if WITHOUT_MODEL.contains(&name.as_str()) {
+            continue;
+        }
         let mut service = service
             .as_mapping()
             .cloned()
@@ -541,6 +544,17 @@ fn convert(
         }
     }
 
+    // Bridges to a left-out service go too.
+    if let Some(Value::Sequence(command)) = service.get_mut("command") {
+        command.retain(|arg| {
+            !arg.as_str().is_some_and(|arg| {
+                WITHOUT_MODEL
+                    .iter()
+                    .any(|left_out| arg.contains(&format!("={left_out}:")))
+            })
+        });
+    }
+
     // Generated secrets: through run.sh, never through Compose.
     let mut used = BTreeSet::new();
     let mut expand = BTreeSet::new();
@@ -640,6 +654,9 @@ fn convert(
         None => Mapping::new(),
         Some(_) => return Err(format!("{name}: use the long depends_on syntax")),
     };
+    for left_out in WITHOUT_MODEL {
+        depends.remove(left_out);
+    }
     depends.insert(string("nabs-init"), Value::Mapping(ready));
     service.insert(string("depends_on"), Value::Mapping(depends));
     Ok(())

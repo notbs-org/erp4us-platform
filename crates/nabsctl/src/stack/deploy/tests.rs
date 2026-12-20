@@ -90,6 +90,11 @@ fn deploy_init_creates_the_secrets_once_and_places_every_file() {
     let realm = fs::read_to_string(stack.join("secrets/keycloak-realm.json")).unwrap();
     assert!(realm.contains("\"value\": \"first-password-1\""));
     assert!(realm.contains("\"temporary\": true"));
+    assert!(realm.contains("\"UPDATE_PASSWORD\""));
+    let models: serde_json::Value =
+        serde_json::from_slice(&fs::read(stack.join("workspace-models.json")).unwrap()).unwrap();
+    assert!(models.get("model").is_none(), "the assistant has no model");
+    assert!(models.get("documents").is_some());
     assert_eq!(
         fs::read(config.join("config-a-etc-nabs/identity-policy.json")).unwrap(),
         fs::read(stack.join("identity-policy.json")).unwrap()
@@ -226,6 +231,10 @@ fn deploy_compose_needs_no_host_files_and_holds_no_secrets() {
         .collect();
     for (name, service) in document["services"].as_mapping().unwrap() {
         let name = name.as_str().unwrap();
+        assert!(
+            !name.starts_with("model-"),
+            "no model service, no test model: {name}"
+        );
         let service = service.as_mapping().unwrap();
         for volume in service
             .get("volumes")

@@ -65,10 +65,13 @@ containers together use about 1.9 GiB of memory after the first sign-in.
 ## First sign-in
 
 Open `https://NABS_HOST` and sign in as `admin` with `NABS_ADMIN_PASSWORD`.
-Keycloak may ask for a new password. The `nabs-init` log shows the address, never
-the password. After the first start `NABS_ADMIN_PASSWORD` is no longer used; you may
-remove it from the platform, but then it must be set again before a redeploy because
-the file requires it.
+Keycloak asks for a new password right away; the first one stops working. The
+`nabs-init` log shows the address, never the password.
+
+`NABS_ADMIN_PASSWORD` is only this first password: after the first start it is not used
+again. Coolify passes every variable of the application to every container, so it is
+visible in their environment there; that is harmless once `admin` has chosen a new
+password. Keep the variable set: the file requires it for every deploy.
 
 ## Update
 
@@ -108,6 +111,13 @@ before the update.
 | Sign-in loops or fails with an issuer error | The address users open must be exactly `https://NABS_HOST` (with `:NABS_PORT` when not 443), and the proxy in front must pass `Host` and `X-Forwarded-Proto`. |
 | A service stays unhealthy | Check its log; services wait for MongoDB, NATS and Keycloak, which take up to two minutes on the first start. |
 
-Not available in this file: the operator panel (service updates and diagnostics need
-the `nabsctl` host agent), demo data and AI provider configuration; the assistant uses
-the deterministic test model. The Keycloak admin console is not published.
+The assistant is off: the file has no model, and the Workspace says so instead of
+answering. Business areas, search by keywords and mail without analysis work without it.
+For your own AI provider, install with `nabsctl` for now (see
+[operations](operations.md)). Also not available in this file: the operator panel (service
+updates and diagnostics need the `nabsctl` host agent) and demo data. The Keycloak admin
+console is not published.
+
+Each service gets its configuration files in its own `config-*` volumes, one per directory
+it reads them from. Fewer volumes would need volume subpaths (Docker 26 and newer), which
+some hosts do not have yet.

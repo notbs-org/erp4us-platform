@@ -126,8 +126,6 @@ services:
     - --env
     - config-article-receipts-opt-nabs=NATS_RECEIPTS_PASSWORD,RECEIPTS_DB_PASSWORD
     - --file
-    - config-registry-ledger-etc-nabs/workspace-models.json=stack:workspace-models.json
-    - --file
     - config-registry-peer-opt-nabs/bridge.py=platform:infrastructure/local-services/bridge.py
     - --file
     - config-registry-etc-nabs/identity-policy.json=stack:identity-policy.json
@@ -145,24 +143,6 @@ services:
     - config-registry-etc-nabs/identity
     - --dir
     - config-registry-etc-nabs/principals
-    - --file
-    - config-model-gateway-etc-nabs/models.yaml=platform:infrastructure/local-services/models.mock.yaml
-    - --file
-    - config-model-gateway-opt-nabs/model-gateway.sh=platform:infrastructure/local-services/model-gateway.sh
-    - --file
-    - config-model-gateway-run-nabs/model-gateway.key=stack:secrets/model-gateway.key
-    - --file
-    - config-model-gateway-run-nabs/model-provider.key=stack:secrets/model-provider.key
-    - --file
-    - config-model-gateway-etc-nabs-tls/model-gateway.pem=stack:tls/model-gateway.pem
-    - --file
-    - config-model-gateway-etc-nabs-tls/model-gateway.key=stack:secrets/model-gateway-tls.key
-    - --file
-    - config-model-gateway-etc-nabs-tls/ca.pem=stack:tls/ca.pem
-    - --dir
-    - config-model-gateway-etc-nabs/tls
-    - --file
-    - config-model-mock-opt-nabs/model_mock.py=platform:infrastructure/local-services/model_mock.py
     - --file
     - config-ui-etc-nabs-public/demo-oidc.json=stack:workspace-purchasing.json
     - --file
@@ -264,11 +244,6 @@ services:
     - config-master-data-etc-nabs:/var/lib/nabs-config/config-master-data-etc-nabs
     - config-master-data-opt-nabs:/var/lib/nabs-config/config-master-data-opt-nabs
     - config-master-data-run-nabs:/var/lib/nabs-config/config-master-data-run-nabs
-    - config-model-gateway-etc-nabs:/var/lib/nabs-config/config-model-gateway-etc-nabs
-    - config-model-gateway-etc-nabs-tls:/var/lib/nabs-config/config-model-gateway-etc-nabs-tls
-    - config-model-gateway-opt-nabs:/var/lib/nabs-config/config-model-gateway-opt-nabs
-    - config-model-gateway-run-nabs:/var/lib/nabs-config/config-model-gateway-run-nabs
-    - config-model-mock-opt-nabs:/var/lib/nabs-config/config-model-mock-opt-nabs
     - config-mongo-init-opt-nabs:/var/lib/nabs-config/config-mongo-init-opt-nabs
     - config-mongo-opt-nabs:/var/lib/nabs-config/config-mongo-opt-nabs
     - config-mongo-users-opt-nabs:/var/lib/nabs-config/config-mongo-users-opt-nabs
@@ -289,7 +264,6 @@ services:
     - config-proxy-run-maintenance:/var/lib/nabs-config/config-proxy-run-maintenance
     - config-proxy-run-nabs:/var/lib/nabs-config/config-proxy-run-nabs
     - config-registry-etc-nabs:/var/lib/nabs-config/config-registry-etc-nabs
-    - config-registry-ledger-etc-nabs:/var/lib/nabs-config/config-registry-ledger-etc-nabs
     - config-registry-opt-nabs:/var/lib/nabs-config/config-registry-opt-nabs
     - config-registry-peer-opt-nabs:/var/lib/nabs-config/config-registry-peer-opt-nabs
     - config-registry-run-nabs:/var/lib/nabs-config/config-registry-run-nabs
@@ -855,29 +829,6 @@ services:
     depends_on:
       nabs-init:
         condition: service_completed_successfully
-  registry-ledger:
-    restart: "no"
-    image: ghcr.io/notbs-org/runtime-registry:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:69185f0fd269d94e62140229016a6739a99a49bfe0b0d4a5357f517fb5955534
-    entrypoint:
-    - /bin/sh
-    - -c
-    - test -e /var/lib/nabs/model-ledger.json || exec registry provision-model-ledger
-    network_mode: none
-    environment:
-      NABS_WORKSPACE_INTENT_CONFIG: /etc/nabs/workspace-models.json
-    security_opt:
-    - no-new-privileges:true
-    read_only: true
-    cap_drop:
-    - ALL
-    volumes:
-    - config-registry-ledger-etc-nabs:/etc/nabs:ro
-    - registry-ledger:/var/lib/nabs
-    depends_on:
-      registry-ledger-owner:
-        condition: service_completed_successfully
-      nabs-init:
-        condition: service_completed_successfully
   registry-peer:
     user: 65532:65532
     command:
@@ -890,7 +841,6 @@ services:
     - 127.0.0.1:8093=inventory:8093
     - 127.0.0.1:8094=procurement:8094
     - 127.0.0.1:8100=documents:8100
-    - 127.0.0.1:4000=model-gateway:4000
     - 127.0.0.1:8180=keycloak:8080
     - 0.0.0.0:8096=127.0.0.1:8095
     restart: unless-stopped
@@ -952,90 +902,14 @@ services:
     - /opt/nabs/run.sh
     - /usr/local/bin/registry
     depends_on:
-      model-gateway:
-        condition: service_healthy
-      registry-ledger:
+      identity-keys:
+        condition: service_completed_successfully
+      mongo-users:
         condition: service_completed_successfully
       identity-setup:
         condition: service_completed_successfully
       registry-peer:
         condition: service_started
-      mongo-users:
-        condition: service_completed_successfully
-      identity-keys:
-        condition: service_completed_successfully
-      nabs-init:
-        condition: service_completed_successfully
-  model-gateway:
-    image: ghcr.io/berriai/litellm:v1.112.2@sha256:813aeafe4a30ec7238c4d5ccfc8966a4d995cfddad0be2409a149d0ce0f7b10c
-    entrypoint:
-    - /bin/sh
-    - /opt/nabs/model-gateway.sh
-    restart: unless-stopped
-    environment:
-      LITELLM_MODE: PRODUCTION
-      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
-      LITELLM_TELEMETRY: 'False'
-      PYTHONDONTWRITEBYTECODE: '1'
-    volumes:
-    - config-model-gateway-etc-nabs:/etc/nabs:ro
-    - config-model-gateway-opt-nabs:/opt/nabs:ro
-    - config-model-gateway-run-nabs:/run/nabs:ro
-    - config-model-gateway-etc-nabs-tls:/etc/nabs/tls:ro
-    networks:
-    - model
-    - model-egress
-    cap_drop:
-    - ALL
-    security_opt:
-    - no-new-privileges:true
-    mem_limit: 1536m
-    pids_limit: 160
-    healthcheck:
-      test:
-      - CMD
-      - python
-      - -c
-      - import http.client, ssl; context = ssl.create_default_context(cafile="/etc/nabs/tls/ca.pem"); connection = http.client.HTTPSConnection("127.0.0.1", 4000, context=context, timeout=3); connection.request("GET", "/health/liveliness"); raise SystemExit(connection.getresponse().status != 200)
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 90s
-    depends_on:
-      model-mock:
-        condition: service_healthy
-      nabs-init:
-        condition: service_completed_successfully
-  model-mock:
-    healthcheck:
-      test:
-      - CMD
-      - wget
-      - -q
-      - -O
-      - /dev/null
-      - http://127.0.0.1:8000/health
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    command:
-    - python
-    - -B
-    - /opt/nabs/model_mock.py
-    restart: unless-stopped
-    networks:
-    - model
-    user: 65532:65532
-    <<:
-      read_only: true
-      cap_drop:
-      - ALL
-      security_opt:
-      - no-new-privileges:true
-    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
-    volumes:
-    - config-model-mock-opt-nabs:/opt/nabs:ro
-    depends_on:
       nabs-init:
         condition: service_completed_successfully
   ui:
@@ -1665,11 +1539,6 @@ volumes:
   config-master-data-etc-nabs: {}
   config-master-data-opt-nabs: {}
   config-master-data-run-nabs: {}
-  config-model-gateway-etc-nabs: {}
-  config-model-gateway-etc-nabs-tls: {}
-  config-model-gateway-opt-nabs: {}
-  config-model-gateway-run-nabs: {}
-  config-model-mock-opt-nabs: {}
   config-mongo-init-opt-nabs: {}
   config-mongo-opt-nabs: {}
   config-mongo-users-opt-nabs: {}
@@ -1690,7 +1559,6 @@ volumes:
   config-proxy-run-maintenance: {}
   config-proxy-run-nabs: {}
   config-registry-etc-nabs: {}
-  config-registry-ledger-etc-nabs: {}
   config-registry-opt-nabs: {}
   config-registry-peer-opt-nabs: {}
   config-registry-run-nabs: {}

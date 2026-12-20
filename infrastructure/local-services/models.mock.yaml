@@ -28,7 +28,7 @@ model_list:
       timeout: 10
       rpm: 30
     model_info: *chat
-  # Documents' search embeddings: deterministic vectors of 1024 numbers (embedding.json).
+  # Documents' search embeddings: deterministic vectors of 1024 numbers.
   - model_name: embedding
     litellm_params:
       model: openai/fixture-embedding

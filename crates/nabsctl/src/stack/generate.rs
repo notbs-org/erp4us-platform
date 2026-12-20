@@ -68,7 +68,7 @@ const MAIL_FILE: &str = "mail.json";
 /// model provider is configured (see compose.yaml); the operator may edit it.
 const MAIL_ANALYSIS_FILE: &str = "mail-analysis.json";
 /// Documents' search embeddings: the gateway's `embedding` route. Used once the operator's
-/// model provider configuration has that route (see compose.yaml); the operator may edit it.
+/// model provider configuration has that route (see compose.yaml); written on every start.
 const EMBEDDING_FILE: &str = "embedding.json";
 /// The key that seals mailbox passwords set in Administration
 /// (`NABS_DOCUMENTS_MAIL_KEY_FILE`); 32 random bytes, never replaced once written.
@@ -78,18 +78,29 @@ const MAIL_KEY: &str = "documents-mail.key";
 /// `NABS_PROCUREMENT_MAIL_INTAKE_KEY_FILE`); 32 random bytes.
 const INTAKE_KEY: &str = "procurement-intake.key";
 
-/// Create the mail key, the intake key and the mail analysis and embedding settings of an
-/// installation that lacks them; an existing key stays, since the stored mailbox passwords
-/// cannot be read without the mail key, and existing settings stay as the operator left them.
+/// Create the mail key, the intake key and the mail analysis settings of an installation that
+/// lacks them; an existing key stays, since the stored mailbox passwords cannot be read without
+/// the mail key, and existing settings stay as the operator left them. The embedding settings
+/// are written each time from compose.env (`NABS_EMBEDDING_DIMENSIONS`, optional).
 pub(super) fn keys(dir: &Path) -> Result<(), StackError> {
-    for (name, settings) in [
-        (MAIL_ANALYSIS_FILE, mail_analysis()),
-        (EMBEDDING_FILE, embedding()),
-    ] {
-        if fs::symlink_metadata(dir.join(name)).is_err() {
-            write_json(dir, name, &settings, MOUNTED)?;
-        }
+    if fs::symlink_metadata(dir.join(MAIL_ANALYSIS_FILE)).is_err() {
+        write_json(dir, MAIL_ANALYSIS_FILE, &mail_analysis(), MOUNTED)?;
     }
+    let env = fs::read_to_string(dir.join("compose.env")).unwrap_or_default();
+    let dimensions = super::env_value(&env, "NABS_EMBEDDING_DIMENSIONS")
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .parse::<std::num::NonZeroU16>()
+                .map_err(|_| StackError::Refused(format!(
+                    "NABS_EMBEDDING_DIMENSIONS in compose.env must be a vector size such as 1024, not {value}"
+                )))
+        })
+        .transpose()?;
+    let mut data =
+        serde_json::to_vec_pretty(&embedding(dimensions)).map_err(|_| StackError::Encode)?;
+    data.push(b'\n');
+    replace(dir, EMBEDDING_FILE, &data, MOUNTED)?;
     let secrets = dir.join("secrets");
     for name in [MAIL_KEY, INTAKE_KEY] {
         if fs::symlink_metadata(secrets.join(name)).is_ok() {
@@ -562,19 +573,22 @@ fn mail_analysis() -> Value {
 }
 
 /// Documents' search embeddings through the gateway's `embedding` route, reached like the mail
-/// analysis. `dimensions` must be the vector size of the operator's embedding model.
-fn embedding() -> Value {
-    json!({
+/// analysis. Without `dimensions`, Documents takes the vector size from the model's answers.
+fn embedding(dimensions: Option<std::num::NonZeroU16>) -> Value {
+    let mut settings = json!({
         "endpoint": {
             "origin": format!("https://{GATEWAY_HOST}:4000"),
             "connect_host": "model-gateway",
             "ca_file": "/etc/nabs/model-gateway-ca.der",
         },
         "model": "embedding",
-        "dimensions": 1024,
         "max_input_tokens": 8192,
         "secret_file": "/run/nabs/model-gateway.key",
-    })
+    });
+    if let Some(dimensions) = dimensions {
+        settings["dimensions"] = Value::from(dimensions.get());
+    }
+    settings
 }
 
 /// The model routes before they had neutral names, and their names now.

@@ -107,12 +107,12 @@ switches it on also with the test model. Route, monthly token limit and calls pe
 are in `mail-analysis.json` in the stack directory; edits stay. Without the model, or when
 its budget is used up, mail is sorted by rules.
 
-Document search ranks passages by meaning when your copy has the `embedding` route: enter
-your provider's embedding model there (`model: openai/<model id>`, see the example), set
-`dimensions` in `embedding.json` in the stack directory to that model's vector size and run
-`nabsctl up` again; `nabsctl` switches the embeddings on by itself once the route is there.
-Without the route, search ranks by keywords. A changed model or `dimensions` rebuilds the
-stored vectors in the background. `nabsctl update` renames the routes of earlier releases
+Document search ranks passages by meaning when your copy has the `embedding` route: add it
+with your provider's embedding model (`model: openai/<model id>`, see the example) and run
+`nabsctl up` again. `nabsctl` then switches the embeddings on by itself, and Documents takes
+the vector size from the model's answers (`NABS_EMBEDDING_DIMENSIONS` in `compose.env` fixes
+it instead). Without the route, search ranks by keywords. A model with another vector size
+gets its stored vectors rebuilt in the background. `nabsctl update` renames the routes of earlier releases
 (`erp-assistant`, `erp-reasoning`, `erp-fast`) once to `assistant`, `reasoning` and `fast`
 in your copy and in the stack directory, and says so.
 

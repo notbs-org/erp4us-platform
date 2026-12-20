@@ -38,8 +38,8 @@ model_list:
       mode: chat
       max_input_tokens: 8192
       max_output_tokens: 512
-  # Documents' search: an embedding model ranks passages by meaning. Set "dimensions" in
-  # .nabs/stack/embedding.json to its vector size. Without this route, search uses keywords.
+  # Documents' search: an embedding model ranks passages by meaning; its vector size is
+  # taken from its answers. Without this route, search uses keywords.
   - model_name: embedding
     litellm_params:
       model: openai/REPLACE-embedding-model-id

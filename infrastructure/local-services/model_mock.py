@@ -17,7 +17,7 @@ import struct
 
 MODELS = {"fixture-assistant", "fixture-reasoning"}
 EMBEDDING_MODEL = "fixture-embedding"
-# The "dimensions" nabsctl writes into embedding.json.
+# Documents learns the vector size from the answers.
 DIMENSIONS = 1024
 MAX_BODY = 64 * 1024
 FILLER = {"which", "what", "show", "find", "list", "have", "has", "with", "the", "for", "and", "any",

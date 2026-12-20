@@ -121,6 +121,18 @@ fn init_writes_a_private_complete_stack_once() {
         serde_json::from_slice(&fs::read(dir.join("embedding.json")).unwrap()).unwrap();
     assert_eq!(embedding["model"], "embedding");
     assert_eq!(embedding["endpoint"], analysis["endpoint"]);
+    // Documents learns the vector size unless compose.env names it.
+    assert!(embedding.get("dimensions").is_none());
+    let mut env = fs::read_to_string(dir.join("compose.env")).unwrap();
+    env.push_str("NABS_EMBEDDING_DIMENSIONS=1536\n");
+    fs::write(dir.join("compose.env"), &env).unwrap();
+    generate::keys(&dir).unwrap();
+    let sized: Value =
+        serde_json::from_slice(&fs::read(dir.join("embedding.json")).unwrap()).unwrap();
+    assert_eq!(sized["dimensions"], 1536);
+    fs::write(dir.join("compose.env"), env.replace("=1536", "=many")).unwrap();
+    assert!(matches!(generate::keys(&dir), Err(StackError::Refused(_))));
+    fs::write(dir.join("compose.env"), env.replace("=1536", "=")).unwrap();
     let models: Value =
         serde_json::from_slice(&fs::read(dir.join("workspace-models.json")).unwrap()).unwrap();
     assert_eq!(models["model"]["routes"]["assistant"], "assistant");

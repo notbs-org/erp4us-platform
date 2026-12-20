@@ -252,6 +252,7 @@ fn custom_port_is_part_of_every_origin() {
         host: Some("nabs.example.com".to_owned()),
         port: Some(8443),
         listen: Some("0.0.0.0".parse().unwrap()),
+        admin_password: None,
     };
     assert_eq!(
         init(&root, &options).unwrap().url,

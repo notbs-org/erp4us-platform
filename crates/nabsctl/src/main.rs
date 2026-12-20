@@ -158,6 +158,26 @@ enum Command {
     Doctor,
     /// Print the nabsctl version.
     Version,
+    /// Prepare the stack of deploy/compose.yaml for Coolify or Portainer: run inside its
+    /// nabs-init service, with NABS_HOST, NABS_PORT and NABS_ADMIN_PASSWORD from the platform.
+    #[command(hide = true)]
+    DeployInit {
+        /// VOLUME/NAME=stack:PATH or VOLUME/NAME=platform:PATH
+        #[arg(long = "file")]
+        files: Vec<String>,
+        /// VOLUME=stack:DIR or VOLUME=platform:DIR
+        #[arg(long = "tree")]
+        trees: Vec<String>,
+        /// VOLUME/DIR: an empty mount point
+        #[arg(long = "dir")]
+        dirs: Vec<String>,
+        /// VOLUME=NAME,NAME: the generated values a service takes and its run.sh
+        #[arg(long = "env")]
+        envs: Vec<String>,
+        /// Where the configuration volumes are mounted.
+        #[arg(long, default_value = stack::deploy::CONFIG_DIR)]
+        config_dir: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -575,7 +595,15 @@ fn run(
             if dry_run {
                 return write_result(output, &result, format_args!("{summary}"));
             }
-            let stack = stack::init(root, &InitOptions { host, port, listen })?;
+            let stack = stack::init(
+                root,
+                &InitOptions {
+                    host,
+                    port,
+                    listen,
+                    admin_password: None,
+                },
+            )?;
             write_result(
                 output,
                 &serde_json::json!({
@@ -657,6 +685,67 @@ fn run(
                     ),
                 ),
             }
+        }
+        Command::DeployInit {
+            files,
+            trees,
+            dirs,
+            envs,
+            config_dir,
+        } => {
+            use stack::deploy::{self, Placement};
+            let mut placements = Vec::new();
+            for (texts, parse) in [
+                (
+                    &files,
+                    Placement::file as fn(&str) -> Result<Placement, StackError>,
+                ),
+                (&trees, Placement::tree),
+                (&dirs, Placement::dir),
+                (&envs, Placement::env),
+            ] {
+                for text in texts {
+                    placements.push(parse(text)?);
+                }
+            }
+            let setting = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+            let port = match setting("NABS_PORT") {
+                None => 443,
+                Some(port) => port
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|port| *port > 0)
+                    .ok_or_else(|| {
+                        StackError::Refused(format!("NABS_PORT must be a port number, not {port}"))
+                    })?,
+            };
+            let settings = deploy::Settings {
+                host: setting("NABS_HOST").unwrap_or_default(),
+                port,
+                admin_password: setting("NABS_ADMIN_PASSWORD"),
+            };
+            let report = deploy::run(root, platform, &config_dir, &settings, &placements)?;
+            write_result(
+                output,
+                &report,
+                format_args!(
+                    "Not Another Business System {} for {}; files placed for {} mounts{}.\n\
+                     Sign in as {} with the first password from NABS_ADMIN_PASSWORD (Keycloak asks you to replace it).",
+                    if report.action == "created" {
+                        "initialized"
+                    } else {
+                        "settings checked"
+                    },
+                    report.url,
+                    report.placed,
+                    if report.added_settings.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; new settings: {}", report.added_settings.join(", "))
+                    },
+                    report.admin_user,
+                ),
+            )
         }
         Command::Version => write_result(
             output,

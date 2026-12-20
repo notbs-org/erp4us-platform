@@ -21,6 +21,7 @@ use crate::config::{DeploymentConfig, private};
 
 mod access;
 mod demo;
+pub mod deploy;
 mod generate;
 pub mod maintenance;
 
@@ -135,6 +136,8 @@ pub struct InitOptions {
     pub host: Option<String>,
     pub port: Option<u16>,
     pub listen: Option<IpAddr>,
+    /// The first-login password of `admin` (temporary); generated when `None`.
+    pub admin_password: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -217,7 +220,12 @@ pub fn init(root: &Path, options: &InitOptions) -> Result<InitReport, StackError
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(pending.path(), fs::Permissions::from_mode(0o700))?;
     }
-    generate::populate(pending.path(), &install, &dir)?;
+    generate::populate(
+        pending.path(),
+        &install,
+        &dir,
+        options.admin_password.as_deref(),
+    )?;
     match fs::rename(pending.path(), &dir) {
         Ok(()) => {
             File::open(&root)?.sync_all()?;

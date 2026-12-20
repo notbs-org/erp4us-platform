@@ -1,0 +1,6 @@
+# Only these go into the nabs-init image.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!infrastructure/

@@ -269,7 +269,12 @@ pub(super) fn refresh(
 }
 
 /// Fill the empty private directory `dir` with a complete stack for `install`.
-pub(super) fn populate(dir: &Path, install: &Install, state: &Path) -> Result<(), StackError> {
+pub(super) fn populate(
+    dir: &Path,
+    install: &Install,
+    state: &Path,
+    admin_password: Option<&str>,
+) -> Result<(), StackError> {
     let secrets = dir.join("secrets");
     let tls = dir.join("tls");
     private_dir(&secrets)?;
@@ -314,7 +319,10 @@ pub(super) fn populate(dir: &Path, install: &Install, state: &Path) -> Result<()
     keys(dir)?;
     certificates(&secrets, &tls, &install.host)?;
 
-    let password = random_hex(16)?;
+    let password = match admin_password {
+        Some(password) => password.to_owned(),
+        None => random_hex(16)?,
+    };
     write(
         dir,
         "admin-password",

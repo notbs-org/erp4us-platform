@@ -27,6 +27,10 @@ Trust `.nabs/stack/tls/ca.pem` locally. Open <https://nabs.localhost> as `admin`
 with the temporary password from `.nabs/stack/admin-password`. `nabsctl down`
 stops the stack and keeps the data.
 
+Without your own AI provider the assistant is off: it says so instead of answering, and
+everything else works (mail is sorted by rules, search ranks by keywords). To switch it on,
+configure a provider as described in [operations](docs/operations.md#ai-provider).
+
 See the [installation guide](https://notbs.org/docs/install/) and
 [operations](docs/operations.md) for profiles, demo data, access, updates and recovery.
 

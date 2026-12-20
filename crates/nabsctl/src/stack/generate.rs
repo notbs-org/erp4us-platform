@@ -532,7 +532,21 @@ fn identity_policy(install: &Install, origin: &str) -> Result<Value, StackError>
     }))
 }
 
+/// The Workspace settings: the owners Registry asks, and no model. `model_settings` adds the
+/// assistant's model once the operator configures a provider.
 fn workspace_models() -> Value {
+    json!({
+        "master_data": "127.0.0.1:8080",
+        "manufacturing": "127.0.0.1:8090",
+        "sales": "127.0.0.1:8092",
+        "inventory": "127.0.0.1:8093",
+        "procurement": "127.0.0.1:8094",
+        "documents": "127.0.0.1:8100",
+    })
+}
+
+/// The assistant's model in the Workspace settings: the gateway's routes, prices and budget.
+fn assistant_model() -> Value {
     let profile = |model: &str, input: u64, output: u64| {
         json!({
             "capability": "text",
@@ -554,28 +568,42 @@ fn workspace_models() -> Value {
         })
     };
     json!({
-        "master_data": "127.0.0.1:8080",
-        "manufacturing": "127.0.0.1:8090",
-        "sales": "127.0.0.1:8092",
-        "inventory": "127.0.0.1:8093",
-        "procurement": "127.0.0.1:8094",
-        "documents": "127.0.0.1:8100",
-        "model": {
-            "scope": {"tenant": TENANT, "organization": ORGANIZATION},
-            "egress": "trusted_https",
-            "calls_per_minute": 12,
-            "routes": {"assistant": "assistant", "reasoning": "reasoning"},
-            "profiles": {
-                "assistant": profile("assistant", 100_000, 300_000),
-                "reasoning": profile("reasoning", 150_000, 650_000),
-            },
-            "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
-            "budget": {
-                "monthly_limit_micro_eur": 20_000_000,
-                "ledger_file": "/var/lib/nabs/model-ledger.json",
-            },
+        "scope": {"tenant": TENANT, "organization": ORGANIZATION},
+        "egress": "trusted_https",
+        "calls_per_minute": 12,
+        "routes": {"assistant": "assistant", "reasoning": "reasoning"},
+        "profiles": {
+            "assistant": profile("assistant", 100_000, 300_000),
+            "reasoning": profile("reasoning", 150_000, 650_000),
+        },
+        "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
+        "budget": {
+            "monthly_limit_micro_eur": 20_000_000,
+            "ledger_file": "/var/lib/nabs/model-ledger.json",
         },
     })
+}
+
+/// Let the assistant's model in `workspace-models.json` follow the operator's model provider
+/// (`provider`): without one the model settings go, so Registry answers that the assistant is
+/// off instead of asking a model, as `deploy-init` does for the deploy file; with one, missing
+/// settings come back with the defaults and edited ones stay. Returns whether settings went.
+pub(super) fn model_settings(dir: &Path, provider: bool) -> Result<bool, StackError> {
+    let name = "workspace-models.json";
+    let bytes = super::read_limited(&dir.join(name), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
+    let mut config: serde_json::Map<String, Value> =
+        serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)?;
+    let removed = match (provider, config.contains_key("model")) {
+        (false, true) => config.remove("model").is_some(),
+        (true, false) => config
+            .insert("model".to_owned(), assistant_model())
+            .is_some(),
+        _ => return Ok(false),
+    };
+    let mut data = serde_json::to_vec_pretty(&config).map_err(|_| StackError::Encode)?;
+    data.push(b'\n');
+    replace(dir, name, &data, MOUNTED)?;
+    Ok(removed)
 }
 
 /// Documents reaches the gateway by its service name on the model network; TLS checks the

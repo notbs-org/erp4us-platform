@@ -133,9 +133,26 @@ fn init_writes_a_private_complete_stack_once() {
     fs::write(dir.join("compose.env"), env.replace("=1536", "=many")).unwrap();
     assert!(matches!(generate::keys(&dir), Err(StackError::Refused(_))));
     fs::write(dir.join("compose.env"), env.replace("=1536", "=")).unwrap();
-    let models: Value =
-        serde_json::from_slice(&fs::read(dir.join("workspace-models.json")).unwrap()).unwrap();
-    assert_eq!(models["model"]["routes"]["assistant"], "assistant");
+    // No model until the operator configures a provider: the assistant is off.
+    let models = || -> Value {
+        serde_json::from_slice(&fs::read(dir.join("workspace-models.json")).unwrap()).unwrap()
+    };
+    assert!(models().get("model").is_none());
+    assert_eq!(models()["documents"], "127.0.0.1:8100");
+    assert!(!generate::model_settings(&dir, false).unwrap());
+    // A provider brings the model settings; edits stay.
+    assert!(!generate::model_settings(&dir, true).unwrap());
+    assert_eq!(models()["model"]["routes"]["assistant"], "assistant");
+    let mut edited = models();
+    edited["model"]["calls_per_minute"] = Value::from(3);
+    fs::write(dir.join("workspace-models.json"), edited.to_string()).unwrap();
+    assert!(!generate::model_settings(&dir, true).unwrap());
+    assert_eq!(models()["model"]["calls_per_minute"], 3);
+    // Without the provider again they go, once, and the file stays readable by the services.
+    assert!(generate::model_settings(&dir, false).unwrap());
+    assert!(!generate::model_settings(&dir, false).unwrap());
+    assert!(models().get("model").is_none());
+    assert_eq!(mode(&dir.join("workspace-models.json")), 0o644);
     assert_eq!(mode(&dir.join("mail-analysis.json")), 0o644);
     // An installation from before the mail analysis gets it; an edited one stays.
     fs::remove_file(dir.join("mail-analysis.json")).unwrap();
@@ -316,6 +333,7 @@ fn every_compose_variable_is_generated() {
             || name == "NABS_OPERATOR_UID"
             || name == "NABS_KEYCLOAK_ADMIN_LISTEN"
             || name == "NABS_PROXY_REVISION"
+            || name == "NABS_MODELS_REVISION"
             || name == "NABS_WORKSPACE_CONFIG"
             || name == "NABS_HEALTH%%/*"
             || name == "NABS_HEALTH#*/";
@@ -501,6 +519,28 @@ fn model_features_follow_the_model_provider() {
             Some(embedding_route)
         )
         .is_empty()
+    );
+}
+
+#[test]
+fn the_test_model_runs_only_when_chosen() {
+    let mock = include_str!("../../../../infrastructure/local-services/models.mock.yaml");
+    let example =
+        include_str!("../../../../infrastructure/local-services/models.provider.example.yaml");
+    assert!(model_profiles("NABS_LISTEN=127.0.0.1\n", None).is_empty());
+    assert!(model_profiles("NABS_MODEL_GATEWAY_CONFIG=\n", Some(mock)).is_empty());
+    let provider = "NABS_MODEL_GATEWAY_CONFIG=/srv/models.yaml\n";
+    assert_eq!(model_profiles(provider, Some(example)), ["model"]);
+    assert_eq!(
+        model_profiles(provider, Some(mock)),
+        ["model", "model-mock"]
+    );
+    assert_eq!(model_profiles(provider, None), ["model"]);
+    let profiles: Vec<_> = MODEL_SERVICES.iter().map(|(profile, _)| *profile).collect();
+    assert!(
+        model_profiles(provider, Some(mock))
+            .iter()
+            .all(|p| profiles.contains(p))
     );
 }
 

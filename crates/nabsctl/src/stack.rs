@@ -477,6 +477,9 @@ pub struct UpReport {
     pub ca_certificate: PathBuf,
     /// Administration endpoints outside the Workspace and where they are reachable.
     pub admin_endpoints: Vec<AdminEndpoint>,
+    /// This start removed the assistant's model settings: no model provider is configured, so
+    /// the test model no longer runs and the assistant is off (once).
+    pub assistant_switched_off: bool,
 }
 
 /// An administration endpoint the stack publishes.
@@ -556,6 +559,30 @@ fn model_features(env: &str, provider: Option<&str>) -> Vec<(&'static str, &'sta
     .filter(|(name, _, on)| *on && env_value(env, name).is_none())
     .map(|(name, path, _)| (name, path))
     .collect()
+}
+
+/// The Compose profiles of the model services and the services each starts.
+const MODEL_SERVICES: [(&str, &str); 3] = [
+    ("model", "model-gateway"),
+    ("model", "registry-ledger"),
+    ("model-mock", "model-mock"),
+];
+
+/// The model profiles to start: `model` (the gateway and the budget ledger) once compose.env
+/// names a model provider (`NABS_MODEL_GATEWAY_CONFIG`), and `model-mock` too when that
+/// configuration routes to the test model, which only tests and development choose
+/// (`infrastructure/local-services/models.mock.yaml`). Without a provider there is no model:
+/// the assistant is off and says so, and the test model never answers real users.
+fn model_profiles(env: &str, provider: Option<&str>) -> Vec<&'static str> {
+    if !env_value(env, "NABS_MODEL_GATEWAY_CONFIG").is_some_and(|path| !path.is_empty()) {
+        return Vec::new();
+    }
+    let mock = provider.is_some_and(|text| text.contains("//model-mock:"));
+    let mut profiles = vec!["model"];
+    if mock {
+        profiles.push("model-mock");
+    }
+    profiles
 }
 
 impl Stack {
@@ -718,16 +745,53 @@ impl Stack {
             )
             .envs(&selection.images)
             .envs(&selection.sources);
-        let env = fs::read_to_string(self.dir.join("compose.env")).unwrap_or_default();
-        let provider = self.model_provider_config(&env);
-        let provider = provider.and_then(|path| fs::read_to_string(path).ok());
+        // Recreate Registry when its model settings change.
+        let models = fs::read(self.dir.join("workspace-models.json")).unwrap_or_default();
+        command.env("NABS_MODELS_REVISION", hex::encode(Sha256::digest(models)));
+        let (env, provider) = self.model_provider();
         for (name, path) in model_features(&env, provider.as_deref()) {
             command.env(name, path);
         }
-        for profile in &selection.profiles {
+        for profile in selection
+            .profiles
+            .iter()
+            .map(String::as_str)
+            .chain(model_profiles(&env, provider.as_deref()))
+        {
             command.args(["--profile", profile]);
         }
         command
+    }
+
+    /// compose.env and the text of the operator's model provider configuration, if any.
+    fn model_provider(&self) -> (String, Option<String>) {
+        let env = fs::read_to_string(self.dir.join("compose.env")).unwrap_or_default();
+        let provider = self
+            .model_provider_config(&env)
+            .and_then(|path| fs::read_to_string(path).ok());
+        (env, provider)
+    }
+
+    /// Stop and remove the model services whose profile is off, such as the test model and
+    /// gateway of an installation from before it needed a provider: Compose leaves the
+    /// containers of a profile that is no longer selected running.
+    fn remove_model_services(&self, selection: &Selection) -> Result<(), StackError> {
+        let (env, provider) = self.model_provider();
+        let on = model_profiles(&env, provider.as_deref());
+        let off: Vec<&str> = MODEL_SERVICES
+            .iter()
+            .filter(|(profile, _)| !on.contains(profile))
+            .map(|(_, service)| *service)
+            .collect();
+        if off.is_empty() {
+            return Ok(());
+        }
+        let mut command = self.compose(selection);
+        for (profile, _) in MODEL_SERVICES {
+            command.args(["--profile", profile]);
+        }
+        command.args(["rm", "--stop", "--force"]).args(off);
+        run(command, "rm", Duration::from_secs(300))
     }
 
     /// The operator's model provider configuration (`NABS_MODEL_GATEWAY_CONFIG`; a relative
@@ -824,6 +888,9 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
     // Installations from before mailbox settings in Administration or the e-invoice
     // hand-off get their keys here.
     generate::keys(&stack.dir)?;
+    let (env, provider) = stack.model_provider();
+    let model = !model_profiles(&env, provider.as_deref()).is_empty();
+    let assistant_switched_off = generate::model_settings(&stack.dir, model)?;
     let lock = stack.lock()?;
     let backend = options
         .backend
@@ -925,6 +992,7 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
             run(command, "pull", PULL_TIMEOUT)?;
         }
     }
+    stack.remove_model_services(&selection)?;
     stack.start_selected(&selection, options.wait_timeout, recreate)?;
     Ok(UpReport {
         release: selection.release,
@@ -935,6 +1003,7 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
         admin_password_file: stack.dir.join("admin-password"),
         ca_certificate: stack.dir.join("tls/ca.pem"),
         admin_endpoints: stack.install.admin_endpoints(options.expose_keycloak_admin),
+        assistant_switched_off,
     })
 }
 

@@ -365,11 +365,12 @@ fn run(
                 &result,
                 format_args!(
                     "Not Another Business System is running at {}\nSign in as {}; the first-login password is in {} \
-                     (Keycloak asks you to replace it).\nTo avoid browser warnings, trust {}.\n{}",
+                     (Keycloak asks you to replace it).\nTo avoid browser warnings, trust {}.\n{}{}",
                     result.url,
                     result.admin_user,
                     result.admin_password_file.display(),
                     result.ca_certificate.display(),
+                    assistant_off(result.assistant_switched_off),
                     endpoints(&result.admin_endpoints),
                 ),
             )
@@ -425,7 +426,7 @@ fn run(
                 output,
                 &result,
                 format_args!(
-                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\n{}Changed images: {}\n{}",
+                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\n{}{}Changed images: {}\n{}",
                     release_text(result.up.release.as_deref(), !result.up.built.is_empty()),
                     result.up.url,
                     list(result.added_settings.iter()),
@@ -435,6 +436,7 @@ fn run(
                         "unchanged"
                     },
                     renamed_routes(&result.renamed_model_routes),
+                    assistant_off(result.up.assistant_switched_off),
                     list(result.changed_images.iter()),
                     endpoints(&result.up.admin_endpoints),
                 ),
@@ -877,6 +879,15 @@ fn release_text(release: Option<&str>, development_build: bool) -> &str {
 }
 
 /// The line `update` prints when it renamed the model routes, or nothing.
+fn assistant_off(switched_off: bool) -> &'static str {
+    if switched_off {
+        "The test model was removed: no AI provider is configured (NABS_MODEL_GATEWAY_CONFIG), so the \
+         assistant is off and says so. Everything else works; see docs/operations.md to configure one.\n"
+    } else {
+        ""
+    }
+}
+
 fn renamed_routes(files: &[std::path::PathBuf]) -> String {
     if files.is_empty() {
         return String::new();

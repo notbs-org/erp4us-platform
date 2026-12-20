@@ -16,10 +16,7 @@
 
 services:
   nabs-init:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    pull_policy: build
+    image: ghcr.io/notbs-org/nabs-init:35537354b3b0b67e553e3b9672e9949f4db96efd@sha256:fb56939a025887f489431c3269740a176c4beeed680b6983f62bd2208f5d08df
     restart: "no"
     read_only: true
     cap_drop:

@@ -8,11 +8,12 @@ Early development: use synthetic data only.
 
 The file is generated from [`compose.yaml`](../compose.yaml) and
 [`images.lock`](../images.lock) and runs the same pinned images. Its first service,
-`nabs-init`, is built from this repository at deploy time (`deploy/Dockerfile`, about
-a minute on the first deploy). It runs once before every start: on the first start
-it creates the installation and its secrets in the volume `nabs-state`, on every
-later start it keeps them and places the configuration files into the services'
-volumes. It runs without network and without access to the container daemon.
+`nabs-init`, is the published image `ghcr.io/notbs-org/nabs-init` pinned in `images.lock`
+(built from `deploy/Dockerfile` by `.github/workflows/init-image.yml`), so nothing is built
+on your server. It runs once before every start: on the first start it creates the
+installation and its secrets in the volume `nabs-state`, on every later start it keeps them
+and places the configuration files into the services' volumes. It runs without network and
+without access to the container daemon.
 
 ## Settings
 
@@ -31,7 +32,7 @@ publishes ports. Ports 80 and 443 stay free for Coolify or another proxy.
 
 Requirements: x86-64 Linux, Docker Engine 24 or newer, 8 GiB RAM, 2 cores, 20 GB disk.
 NABS_HOST must resolve to the host. All business areas run. Measured on a 4-core,
-16 GiB test machine: the first deploy is healthy after 2 to 4 minutes, and all
+16 GiB test machine: the first deploy is healthy after about 1.5 minutes, and all
 containers together use about 0.9 GiB of memory after the first sign-in.
 
 ## Coolify
@@ -60,7 +61,7 @@ containers together use about 0.9 GiB of memory after the first sign-in.
    - To evaluate without a proxy: `NABS_PORT=8443` and `NABS_LISTEN=0.0.0.0` (or
      keep loopback on your own machine), then open `https://NABS_HOST:8443`. The
      browser warns about the installation's own certificate authority.
-4. **Deploy the stack**. Portainer builds `nabs-init` and starts the services.
+4. **Deploy the stack**. Portainer pulls the images and starts the services.
 
 ## First sign-in
 

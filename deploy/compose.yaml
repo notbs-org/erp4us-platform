@@ -1,0 +1,1570 @@
+# Not Another Business System for Coolify and Portainer: deploy this file from the Git repository
+# (a release tag) and set NABS_HOST and NABS_ADMIN_PASSWORD. See docs/deploy.md.
+#
+# Generated from compose.yaml and images.lock; do not edit. After changing either, run
+#   NABS_WRITE_DEPLOY=1 cargo test -p nabsctl deploy_compose
+#
+# Settings:
+#   NABS_HOST            host name users open (required), e.g. erp.example.com
+#   NABS_ADMIN_PASSWORD  first password of the user admin, at least 12 characters (required;
+#                        Keycloak asks for a new one at the first sign-in)
+#   NABS_PORT            port in the address users open [443]
+#   NABS_LISTEN          address the two published ports bind to [127.0.0.1]
+#   NABS_HTTP_PORT       plain HTTP for a TLS proxy in front [8081]
+#   NABS_HTTPS_PORT      HTTPS with the installation's own certificate [8443]
+# nabs-init generates every other secret once and keeps it in the nabs-state volume.
+
+services:
+  nabs-init:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    pull_policy: build
+    restart: "no"
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    network_mode: none
+    environment:
+      NABS_HOST: ${NABS_HOST:?Set NABS_HOST to the host name users open, such as erp.example.com}
+      NABS_PORT: ${NABS_PORT:-443}
+      NABS_ADMIN_PASSWORD: ${NABS_ADMIN_PASSWORD:?Set NABS_ADMIN_PASSWORD to the first password of admin, at least 12 characters}
+    command:
+    - --root
+    - /var/lib/nabs/deployment
+    - --platform-dir
+    - /platform
+    - deploy-init
+    - --file
+    - config-mongo-opt-nabs/start-mongo.sh=platform:infrastructure/compose/start-mongo.sh
+    - --env
+    - config-mongo-opt-nabs=MONGO_ROOT_PASSWORD
+    - --file
+    - config-mongo-init-opt-nabs/init-replica-set.sh=platform:infrastructure/compose/init-replica-set.sh
+    - --env
+    - config-mongo-init-opt-nabs=MONGO_ROOT_PASSWORD
+    - --file
+    - config-mongo-users-opt-nabs/init-databases.sh=platform:infrastructure/compose/init-databases.sh
+    - --env
+    - config-mongo-users-opt-nabs=DOCUMENTS_DB_PASSWORD,INVENTORY_DB_PASSWORD,MANUFACTURING_DB_PASSWORD,MASTER_DATA_DB_PASSWORD,MONGO_ROOT_PASSWORD,PROCUREMENT_DB_PASSWORD,RECEIPTS_DB_PASSWORD,REGISTRY_DB_PASSWORD,SALES_DB_PASSWORD
+    - --file
+    - config-nats-etc-nats/article-nats.conf=platform:infrastructure/compose/article-nats.conf
+    - --env
+    - config-nats-opt-nabs=NATS_ADMIN_PASSWORD,NATS_CONFIG_READER_PASSWORD,NATS_DIAGNOSTICS_PASSWORD,NATS_DOCUMENTS_RELAY_PASSWORD,NATS_INVENTORY_PASSWORD,NATS_INVENTORY_PLAN_PASSWORD,NATS_INVENTORY_RELAY_PASSWORD,NATS_PROCUREMENT_PASSWORD,NATS_PROCUREMENT_RELAY_PASSWORD,NATS_RECEIPTS_PASSWORD,NATS_RELAY_PASSWORD,NATS_REPLAY_PASSWORD,NATS_SALES_INVENTORY_PASSWORD,NATS_SALES_RELAY_PASSWORD
+    - --file
+    - config-object-storage-etc/garage.toml=stack:secrets/garage.toml
+    - --file
+    - config-object-storage-init-opt-nabs/garage_init.py=platform:infrastructure/local-services/garage_init.py
+    - --file
+    - config-object-storage-init-run-nabs/garage-admin-token=stack:secrets/garage-admin-token
+    - --file
+    - config-object-storage-init-run-nabs/documents-s3-key=stack:secrets/documents-s3-key
+    - --file
+    - config-object-storage-init-run-nabs/article-images-s3-key=stack:secrets/article-images-s3-key
+    - --env
+    - config-object-storage-init-opt-nabs=ARTICLE_IMAGES_S3_KEY_ID,DOCUMENTS_S3_KEY_ID
+    - --env
+    - config-keycloak-db-opt-nabs=KEYCLOAK_DB_PASSWORD
+    - --file
+    - config-keycloak-opt-keycloak-data-import/nabs-realm.json=stack:secrets/keycloak-realm.json
+    - --tree
+    - config-keycloak-opt-keycloak-themes-nabs-v1=platform:infrastructure/keycloak/themes/nabs-v1
+    - --tree
+    - config-keycloak-opt-keycloak-themes-nabs-demo-v1=platform:infrastructure/keycloak/themes/nabs-demo-v1
+    - --env
+    - config-keycloak-opt-nabs=KEYCLOAK_ADMIN_PASSWORD,KEYCLOAK_DB_PASSWORD,NABS_ORIGIN
+    - --file
+    - config-identity-keys-opt-nabs/fetch_jwks.py=platform:infrastructure/identity/fetch_jwks.py
+    - --file
+    - config-identity-setup-opt-nabs/setup_realm.py=platform:infrastructure/identity/setup_realm.py
+    - --env
+    - config-identity-setup-opt-nabs=KEYCLOAK_ADMIN_PASSWORD,KEYCLOAK_USERS_CLIENT_SECRET
+    - --file
+    - config-master-data-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --file
+    - config-master-data-run-nabs/s3-key=stack:secrets/article-images-s3-key
+    - --env
+    - config-master-data-opt-nabs=ARTICLE_IMAGES_S3_KEY_ID,MASTER_DATA_DB_PASSWORD
+    - --dir
+    - config-master-data-etc-nabs/identity
+    - --dir
+    - config-master-data-etc-nabs/principals
+    - --file
+    - config-documents-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --file
+    - config-documents-etc-nabs/entity-owners.json=platform:infrastructure/local-services/documents-entity-owners.json
+    - --file
+    - config-documents-run-nabs/s3-key=stack:secrets/documents-s3-key
+    - --file
+    - config-documents-run-nabs/mail.json=stack:secrets/mail.json
+    - --file
+    - config-documents-run-nabs/mail.key=stack:secrets/documents-mail.key
+    - --file
+    - config-documents-run-nabs/procurement-intake.key=stack:secrets/procurement-intake.key
+    - --file
+    - config-documents-etc-nabs/mail-analysis.json=stack:mail-analysis.json
+    - --file
+    - config-documents-etc-nabs/embedding.json=stack:embedding.json
+    - --file
+    - config-documents-etc-nabs/model-gateway-ca.der=stack:tls/ca.der
+    - --file
+    - config-documents-run-nabs/model-gateway.key=stack:secrets/model-gateway.key
+    - --env
+    - config-documents-opt-nabs=DOCUMENTS_DB_PASSWORD,DOCUMENTS_S3_KEY_ID
+    - --dir
+    - config-documents-etc-nabs/identity
+    - --dir
+    - config-documents-etc-nabs/principals
+    - --env
+    - config-documents-relay-opt-nabs=DOCUMENTS_DB_PASSWORD,NATS_DOCUMENTS_RELAY_PASSWORD
+    - --env
+    - config-delivery-init-opt-nabs=NATS_ADMIN_PASSWORD
+    - --env
+    - config-article-relay-opt-nabs=MASTER_DATA_DB_PASSWORD,NATS_RELAY_PASSWORD
+    - --env
+    - config-article-receipts-opt-nabs=NATS_RECEIPTS_PASSWORD,RECEIPTS_DB_PASSWORD
+    - --file
+    - config-registry-peer-opt-nabs/bridge.py=platform:infrastructure/local-services/bridge.py
+    - --file
+    - config-registry-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --file
+    - config-registry-etc-nabs/approval.json=stack:approval.json
+    - --file
+    - config-registry-etc-nabs/workspace-models.json=stack:workspace-models.json
+    - --file
+    - config-registry-etc-nabs/model-gateway-ca.der=stack:tls/ca.der
+    - --file
+    - config-registry-run-nabs/model-gateway.key=stack:secrets/model-gateway.key
+    - --env
+    - config-registry-opt-nabs=KEYCLOAK_USERS_CLIENT_SECRET,REGISTRY_DB_PASSWORD
+    - --dir
+    - config-registry-etc-nabs/identity
+    - --dir
+    - config-registry-etc-nabs/principals
+    - --file
+    - config-ui-etc-nabs-public/demo-oidc.json=stack:workspace-purchasing.json
+    - --file
+    - config-proxy-etc-caddy/Caddyfile=platform:infrastructure/proxy/Caddyfile
+    - --file
+    - config-proxy-etc-caddy/maintenance.html=platform:infrastructure/proxy/maintenance.html
+    - --tree
+    - config-proxy-run-maintenance=stack:maintenance
+    - --file
+    - config-proxy-etc-nabs-tls/site.pem=stack:tls/site.pem
+    - --file
+    - config-proxy-run-nabs/site.key=stack:secrets/site.key
+    - --file
+    - config-sales-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --env
+    - config-sales-opt-nabs=SALES_DB_PASSWORD
+    - --dir
+    - config-sales-etc-nabs/identity
+    - --dir
+    - config-sales-etc-nabs/principals
+    - --env
+    - config-sales-relay-opt-nabs=NATS_SALES_RELAY_PASSWORD,SALES_DB_PASSWORD
+    - --env
+    - config-sales-shipments-init-opt-nabs=NATS_ADMIN_PASSWORD
+    - --env
+    - config-sales-shipments-opt-nabs=NATS_SALES_INVENTORY_PASSWORD,SALES_DB_PASSWORD
+    - --file
+    - config-procurement-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --file
+    - config-procurement-run-nabs/procurement-intake.key=stack:secrets/procurement-intake.key
+    - --env
+    - config-procurement-opt-nabs=PROCUREMENT_DB_PASSWORD
+    - --dir
+    - config-procurement-etc-nabs/identity
+    - --dir
+    - config-procurement-etc-nabs/principals
+    - --env
+    - config-procurement-consumer-init-opt-nabs=NATS_ADMIN_PASSWORD
+    - --env
+    - config-procurement-worker-opt-nabs=NATS_PROCUREMENT_PASSWORD,PROCUREMENT_DB_PASSWORD
+    - --env
+    - config-procurement-relay-opt-nabs=NATS_PROCUREMENT_RELAY_PASSWORD,PROCUREMENT_DB_PASSWORD
+    - --env
+    - config-procurement-purchase-receipts-opt-nabs=NATS_PROCUREMENT_PASSWORD,PROCUREMENT_DB_PASSWORD
+    - --file
+    - config-inventory-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --env
+    - config-inventory-opt-nabs=INVENTORY_DB_PASSWORD
+    - --dir
+    - config-inventory-etc-nabs/identity
+    - --dir
+    - config-inventory-etc-nabs/principals
+    - --env
+    - config-inventory-provision-opt-nabs=INVENTORY_DB_PASSWORD
+    - --env
+    - config-inventory-consumer-init-opt-nabs=NATS_ADMIN_PASSWORD
+    - --env
+    - config-inventory-worker-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PASSWORD
+    - --env
+    - config-inventory-plan-relay-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PLAN_PASSWORD
+    - --env
+    - config-inventory-purchase-worker-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PASSWORD
+    - --env
+    - config-inventory-purchase-relay-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_RELAY_PASSWORD
+    - --file
+    - config-manufacturing-etc-nabs/identity-policy.json=stack:identity-policy.json
+    - --env
+    - config-manufacturing-opt-nabs=MANUFACTURING_DB_PASSWORD
+    - --dir
+    - config-manufacturing-etc-nabs/identity
+    - --dir
+    - config-manufacturing-etc-nabs/principals
+    volumes:
+    - nabs-state:/var/lib/nabs
+    - config-article-receipts-opt-nabs:/var/lib/nabs-config/config-article-receipts-opt-nabs
+    - config-article-relay-opt-nabs:/var/lib/nabs-config/config-article-relay-opt-nabs
+    - config-delivery-init-opt-nabs:/var/lib/nabs-config/config-delivery-init-opt-nabs
+    - config-documents-etc-nabs:/var/lib/nabs-config/config-documents-etc-nabs
+    - config-documents-opt-nabs:/var/lib/nabs-config/config-documents-opt-nabs
+    - config-documents-relay-opt-nabs:/var/lib/nabs-config/config-documents-relay-opt-nabs
+    - config-documents-run-nabs:/var/lib/nabs-config/config-documents-run-nabs
+    - config-identity-keys-opt-nabs:/var/lib/nabs-config/config-identity-keys-opt-nabs
+    - config-identity-setup-opt-nabs:/var/lib/nabs-config/config-identity-setup-opt-nabs
+    - config-inventory-consumer-init-opt-nabs:/var/lib/nabs-config/config-inventory-consumer-init-opt-nabs
+    - config-inventory-etc-nabs:/var/lib/nabs-config/config-inventory-etc-nabs
+    - config-inventory-opt-nabs:/var/lib/nabs-config/config-inventory-opt-nabs
+    - config-inventory-plan-relay-opt-nabs:/var/lib/nabs-config/config-inventory-plan-relay-opt-nabs
+    - config-inventory-provision-opt-nabs:/var/lib/nabs-config/config-inventory-provision-opt-nabs
+    - config-inventory-purchase-relay-opt-nabs:/var/lib/nabs-config/config-inventory-purchase-relay-opt-nabs
+    - config-inventory-purchase-worker-opt-nabs:/var/lib/nabs-config/config-inventory-purchase-worker-opt-nabs
+    - config-inventory-worker-opt-nabs:/var/lib/nabs-config/config-inventory-worker-opt-nabs
+    - config-keycloak-db-opt-nabs:/var/lib/nabs-config/config-keycloak-db-opt-nabs
+    - config-keycloak-opt-keycloak-data-import:/var/lib/nabs-config/config-keycloak-opt-keycloak-data-import
+    - config-keycloak-opt-keycloak-themes-nabs-demo-v1:/var/lib/nabs-config/config-keycloak-opt-keycloak-themes-nabs-demo-v1
+    - config-keycloak-opt-keycloak-themes-nabs-v1:/var/lib/nabs-config/config-keycloak-opt-keycloak-themes-nabs-v1
+    - config-keycloak-opt-nabs:/var/lib/nabs-config/config-keycloak-opt-nabs
+    - config-manufacturing-etc-nabs:/var/lib/nabs-config/config-manufacturing-etc-nabs
+    - config-manufacturing-opt-nabs:/var/lib/nabs-config/config-manufacturing-opt-nabs
+    - config-master-data-etc-nabs:/var/lib/nabs-config/config-master-data-etc-nabs
+    - config-master-data-opt-nabs:/var/lib/nabs-config/config-master-data-opt-nabs
+    - config-master-data-run-nabs:/var/lib/nabs-config/config-master-data-run-nabs
+    - config-mongo-init-opt-nabs:/var/lib/nabs-config/config-mongo-init-opt-nabs
+    - config-mongo-opt-nabs:/var/lib/nabs-config/config-mongo-opt-nabs
+    - config-mongo-users-opt-nabs:/var/lib/nabs-config/config-mongo-users-opt-nabs
+    - config-nats-etc-nats:/var/lib/nabs-config/config-nats-etc-nats
+    - config-nats-opt-nabs:/var/lib/nabs-config/config-nats-opt-nabs
+    - config-object-storage-etc:/var/lib/nabs-config/config-object-storage-etc
+    - config-object-storage-init-opt-nabs:/var/lib/nabs-config/config-object-storage-init-opt-nabs
+    - config-object-storage-init-run-nabs:/var/lib/nabs-config/config-object-storage-init-run-nabs
+    - config-procurement-consumer-init-opt-nabs:/var/lib/nabs-config/config-procurement-consumer-init-opt-nabs
+    - config-procurement-etc-nabs:/var/lib/nabs-config/config-procurement-etc-nabs
+    - config-procurement-opt-nabs:/var/lib/nabs-config/config-procurement-opt-nabs
+    - config-procurement-purchase-receipts-opt-nabs:/var/lib/nabs-config/config-procurement-purchase-receipts-opt-nabs
+    - config-procurement-relay-opt-nabs:/var/lib/nabs-config/config-procurement-relay-opt-nabs
+    - config-procurement-run-nabs:/var/lib/nabs-config/config-procurement-run-nabs
+    - config-procurement-worker-opt-nabs:/var/lib/nabs-config/config-procurement-worker-opt-nabs
+    - config-proxy-etc-caddy:/var/lib/nabs-config/config-proxy-etc-caddy
+    - config-proxy-etc-nabs-tls:/var/lib/nabs-config/config-proxy-etc-nabs-tls
+    - config-proxy-run-maintenance:/var/lib/nabs-config/config-proxy-run-maintenance
+    - config-proxy-run-nabs:/var/lib/nabs-config/config-proxy-run-nabs
+    - config-registry-etc-nabs:/var/lib/nabs-config/config-registry-etc-nabs
+    - config-registry-opt-nabs:/var/lib/nabs-config/config-registry-opt-nabs
+    - config-registry-peer-opt-nabs:/var/lib/nabs-config/config-registry-peer-opt-nabs
+    - config-registry-run-nabs:/var/lib/nabs-config/config-registry-run-nabs
+    - config-sales-etc-nabs:/var/lib/nabs-config/config-sales-etc-nabs
+    - config-sales-opt-nabs:/var/lib/nabs-config/config-sales-opt-nabs
+    - config-sales-relay-opt-nabs:/var/lib/nabs-config/config-sales-relay-opt-nabs
+    - config-sales-shipments-init-opt-nabs:/var/lib/nabs-config/config-sales-shipments-init-opt-nabs
+    - config-sales-shipments-opt-nabs:/var/lib/nabs-config/config-sales-shipments-opt-nabs
+    - config-ui-etc-nabs-public:/var/lib/nabs-config/config-ui-etc-nabs-public
+  mongo:
+    image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /bin/sh
+    - /opt/nabs/start-mongo.sh
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: nabs_admin
+      MONGO_INITDB_ROOT_PASSWORD: '[[MONGO_ROOT_PASSWORD]]'
+      NABS_EXPAND: MONGO_INITDB_ROOT_PASSWORD
+    healthcheck:
+      test:
+      - CMD
+      - mongosh
+      - --quiet
+      - --eval
+      - 'const h = db.hello(); quit(h.setName === ''nabs'' && h.isWritablePrimary ? 0 : 1)'
+      - mongodb://mongo:27017/admin?directConnection=true
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    volumes:
+    - mongo-data:/data/db
+    - config-mongo-opt-nabs:/opt/nabs:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  mongo-init:
+    image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /bin/sh
+    - /opt/nabs/init-replica-set.sh
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: nabs_admin
+      MONGO_INITDB_ROOT_PASSWORD: '[[MONGO_ROOT_PASSWORD]]'
+      NABS_EXPAND: MONGO_INITDB_ROOT_PASSWORD
+    restart: "no"
+    volumes:
+    - config-mongo-init-opt-nabs:/opt/nabs:ro
+    depends_on:
+      mongo:
+        condition: service_started
+      nabs-init:
+        condition: service_completed_successfully
+  mongo-users:
+    image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /bin/sh
+    - /opt/nabs/init-databases.sh
+    environment:
+      MANUFACTURING: '[[MANUFACTURING_DB_PASSWORD]]'
+      OWNERS: master_data:master_data_app:MASTER_DATA registry:registry_app:REGISTRY documents:documents_app:DOCUMENTS article_receipts:article_receipts_app:RECEIPTS sales:sales_app:SALES inventory:inventory_app:INVENTORY procurement:procurement_app:PROCUREMENT manufacturing:manufacturing_app:MANUFACTURING
+      MASTER_DATA: '[[MASTER_DATA_DB_PASSWORD]]'
+      REGISTRY: '[[REGISTRY_DB_PASSWORD]]'
+      DOCUMENTS: '[[DOCUMENTS_DB_PASSWORD]]'
+      RECEIPTS: '[[RECEIPTS_DB_PASSWORD]]'
+      SALES: '[[SALES_DB_PASSWORD]]'
+      INVENTORY: '[[INVENTORY_DB_PASSWORD]]'
+      PROCUREMENT: '[[PROCUREMENT_DB_PASSWORD]]'
+      MONGO_INITDB_ROOT_USERNAME: nabs_admin
+      MONGO_INITDB_ROOT_PASSWORD: '[[MONGO_ROOT_PASSWORD]]'
+      NABS_EXPAND: DOCUMENTS INVENTORY MANUFACTURING MASTER_DATA MONGO_INITDB_ROOT_PASSWORD PROCUREMENT RECEIPTS REGISTRY SALES
+    restart: "no"
+    volumes:
+    - config-mongo-users-opt-nabs:/opt/nabs:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  nats:
+    image: nats:2.12.15-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    command:
+    - -c
+    - /etc/nats/article-nats.conf
+    restart: unless-stopped
+    environment:
+      DEV_NATS_ADMIN_PASSWORD: '"[[NATS_ADMIN_PASSWORD]]"'
+      DEV_NATS_RELAY_PASSWORD: '"[[NATS_RELAY_PASSWORD]]"'
+      DEV_NATS_RECEIPTS_PASSWORD: '"[[NATS_RECEIPTS_PASSWORD]]"'
+      DEV_NATS_REPLAY_PASSWORD: '"[[NATS_REPLAY_PASSWORD]]"'
+      DEV_NATS_CONFIG_READER_PASSWORD: '"[[NATS_CONFIG_READER_PASSWORD]]"'
+      DEV_NATS_DIAGNOSTICS_PASSWORD: '"[[NATS_DIAGNOSTICS_PASSWORD]]"'
+      DEV_NATS_SALES_RELAY_PASSWORD: '"[[NATS_SALES_RELAY_PASSWORD]]"'
+      DEV_NATS_SALES_INVENTORY_PASSWORD: '"[[NATS_SALES_INVENTORY_PASSWORD]]"'
+      DEV_NATS_INVENTORY_PASSWORD: '"[[NATS_INVENTORY_PASSWORD]]"'
+      DEV_NATS_INVENTORY_PLAN_PASSWORD: '"[[NATS_INVENTORY_PLAN_PASSWORD]]"'
+      DEV_NATS_INVENTORY_RELAY_PASSWORD: '"[[NATS_INVENTORY_RELAY_PASSWORD]]"'
+      DEV_NATS_PROCUREMENT_PASSWORD: '"[[NATS_PROCUREMENT_PASSWORD]]"'
+      DEV_NATS_PROCUREMENT_RELAY_PASSWORD: '"[[NATS_PROCUREMENT_RELAY_PASSWORD]]"'
+      DEV_NATS_DOCUMENTS_RELAY_PASSWORD: '"[[NATS_DOCUMENTS_RELAY_PASSWORD]]"'
+      NABS_EXPAND: DEV_NATS_ADMIN_PASSWORD DEV_NATS_CONFIG_READER_PASSWORD DEV_NATS_DIAGNOSTICS_PASSWORD DEV_NATS_DOCUMENTS_RELAY_PASSWORD DEV_NATS_INVENTORY_PASSWORD DEV_NATS_INVENTORY_PLAN_PASSWORD DEV_NATS_INVENTORY_RELAY_PASSWORD DEV_NATS_PROCUREMENT_PASSWORD DEV_NATS_PROCUREMENT_RELAY_PASSWORD DEV_NATS_RECEIPTS_PASSWORD DEV_NATS_RELAY_PASSWORD DEV_NATS_REPLAY_PASSWORD DEV_NATS_SALES_INVENTORY_PASSWORD DEV_NATS_SALES_RELAY_PASSWORD
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1:8222/healthz?js-enabled-only=true
+      interval: 2s
+      timeout: 1s
+      retries: 30
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - docker-entrypoint.sh
+    volumes:
+    - config-nats-etc-nats:/etc/nats:ro
+    - jetstream-data:/data
+    - config-nats-opt-nabs:/opt/nabs:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  object-storage:
+    security_opt:
+    - no-new-privileges:true
+    image: dxflrs/garage@sha256:a5706cf1f3d7b349ac5133ec59ad8181b709270b75e5f2fa7b3e1a5c07d67137
+    restart: unless-stopped
+    networks:
+    - objects
+    read_only: true
+    cap_drop:
+    - ALL
+    volumes:
+    - config-object-storage-etc:/etc:ro
+    - object-data:/var/lib/garage
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  object-storage-init:
+    restart: "no"
+    command:
+    - python
+    - -B
+    - /opt/nabs/garage_init.py
+    environment:
+      GARAGE_BUCKETS: documents=[[DOCUMENTS_S3_KEY_ID]]:/run/nabs/documents-s3-key article-images=[[ARTICLE_IMAGES_S3_KEY_ID]]:/run/nabs/article-images-s3-key
+      NABS_EXPAND: GARAGE_BUCKETS
+    networks:
+    - objects
+    user: 65532:65532
+    <<:
+      read_only: true
+      cap_drop:
+      - ALL
+      security_opt:
+      - no-new-privileges:true
+    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    volumes:
+    - config-object-storage-init-opt-nabs:/opt/nabs:ro
+    - config-object-storage-init-run-nabs:/run/nabs:ro
+    depends_on:
+      object-storage:
+        condition: service_started
+      nabs-init:
+        condition: service_completed_successfully
+  keycloak-db:
+    image: postgres:18.7-alpine3.23@sha256:339a86bf416979bb4d3d2e30a1f9e096e7302564faff4151b804cf53463059d5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: '[[KEYCLOAK_DB_PASSWORD]]'
+      NABS_EXPAND: POSTGRES_PASSWORD
+    networks:
+    - identity-db
+    healthcheck:
+      test:
+      - CMD
+      - pg_isready
+      - -U
+      - keycloak
+      - -d
+      - keycloak
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - docker-entrypoint.sh
+    command:
+    - postgres
+    volumes:
+    - keycloak-db:/var/lib/postgresql
+    - config-keycloak-db-opt-nabs:/opt/nabs:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  keycloak:
+    image: ghcr.io/notbs-org/preview-keycloak:src-c5c063b781caa933@sha256:341249183013f4d163b63526afdee3e9e569352b3aa7ceafa18e6f171308ec5e
+    command:
+    - start
+    - --import-realm
+    - --hostname=[[NABS_ORIGIN]]
+    - --hostname-admin=https://${NABS_HOST:?Set NABS_HOST to the host name users open, such as erp.example.com}:8444
+    - --http-enabled=true
+    - --proxy-headers=xforwarded
+    - --health-enabled=true
+    - --db=postgres
+    - --db-url=jdbc:postgresql://keycloak-db:5432/keycloak
+    - --db-username=keycloak
+    restart: unless-stopped
+    environment:
+      KC_DB_PASSWORD: '[[KEYCLOAK_DB_PASSWORD]]'
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: '[[KEYCLOAK_ADMIN_PASSWORD]]'
+      NABS_EXPAND: KC_BOOTSTRAP_ADMIN_PASSWORD KC_DB_PASSWORD
+    networks:
+    - default
+    - identity-db
+    volumes:
+    - config-keycloak-opt-keycloak-data-import:/opt/keycloak/data/import:ro
+    - config-keycloak-opt-keycloak-themes-nabs-v1:/opt/keycloak/themes/nabs-v1:ro
+    - config-keycloak-opt-keycloak-themes-nabs-demo-v1:/opt/keycloak/themes/nabs-demo-v1:ro
+    - config-keycloak-opt-nabs:/opt/nabs:ro
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && read -r status <&3 && [[ $$status == *' 200'* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 90s
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /opt/keycloak/bin/kc.sh
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+      nabs-init:
+        condition: service_completed_successfully
+  identity-keys:
+    restart: "no"
+    user: 0:0
+    command:
+    - python
+    - -B
+    - /opt/nabs/fetch_jwks.py
+    environment:
+      KEYCLOAK_CERTS: http://keycloak:8080/realms/nabs/protocol/openid-connect/certs
+      JWKS_FILE: /var/lib/nabs/identity/issuer-jwks.json
+    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
+    <<:
+      read_only: true
+      cap_drop:
+      - ALL
+      security_opt:
+      - no-new-privileges:true
+    volumes:
+    - config-identity-keys-opt-nabs:/opt/nabs:ro
+    - identity-keys:/var/lib/nabs/identity
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      nabs-init:
+        condition: service_completed_successfully
+  identity-setup:
+    restart: "no"
+    command:
+    - python
+    - -B
+    - /opt/nabs/setup_realm.py
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN_PASSWORD: '[[KEYCLOAK_ADMIN_PASSWORD]]'
+      USERS_CLIENT_SECRET: '[[KEYCLOAK_USERS_CLIENT_SECRET]]'
+      NABS_EXPAND: KEYCLOAK_ADMIN_PASSWORD USERS_CLIENT_SECRET
+    user: 65532:65532
+    <<:
+      read_only: true
+      cap_drop:
+      - ALL
+      security_opt:
+      - no-new-privileges:true
+    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    volumes:
+    - config-identity-setup-opt-nabs:/opt/nabs:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      nabs-init:
+        condition: service_completed_successfully
+  master-data:
+    volumes:
+    - config-master-data-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-master-data-run-nabs:/run/nabs:ro
+    - config-master-data-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-master-data:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:19acb2a394fde302e26a4cea296a2549d6f1255fa06d49110e29a518f818dbf0
+    restart: unless-stopped
+    networks:
+    - default
+    - objects
+    environment:
+      MASTER_DATA_DOCUMENTS_AUTHORITY: documents:8100
+      NABS_BIND: 0.0.0.0:8080
+      NABS_HEALTH: 8080/health/ready
+      MASTER_DATA_MONGODB_URI: mongodb://master_data_app:[[MASTER_DATA_DB_PASSWORD]]@mongo:27017/master_data?replicaSet=nabs&serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
+      MASTER_DATA_IMAGE_STORAGE_ENDPOINT: http://object-storage:3900
+      MASTER_DATA_IMAGE_STORAGE_BUCKET: article-images
+      MASTER_DATA_IMAGE_STORAGE_REGION: garage
+      MASTER_DATA_IMAGE_STORAGE_ACCESS_KEY_ID: '[[ARTICLE_IMAGES_S3_KEY_ID]]'
+      MASTER_DATA_IMAGE_STORAGE_SECRET_ACCESS_KEY_FILE: /run/nabs/s3-key
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: MASTER_DATA_IMAGE_STORAGE_ACCESS_KEY_ID MASTER_DATA_MONGODB_URI
+    security_opt:
+    - no-new-privileges:true
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/master-data
+    depends_on:
+      object-storage-init:
+        condition: service_completed_successfully
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  documents:
+    volumes:
+    - config-documents-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-documents-run-nabs:/run/nabs:ro
+    - config-documents-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-documents:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c30d7a423ea8088e6c848e9395ae0f0cd1394fdd3d7dab32ef1788fc00214ee5
+    restart: unless-stopped
+    networks:
+    - default
+    - objects
+    - model
+    environment:
+      DOCUMENTS_EMBEDDING_CONFIG: null
+      NABS_BIND: 0.0.0.0:8100
+      NABS_HEALTH: 8100/health/ready
+      DOCUMENTS_ENTITY_OWNERS: /etc/nabs/entity-owners.json
+      DOCUMENTS_MONGODB_URI: mongodb://documents_app:[[DOCUMENTS_DB_PASSWORD]]@mongo:27017/documents?replicaSet=nabs&serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
+      DOCUMENTS_STORAGE_ENDPOINT: http://object-storage:3900
+      DOCUMENTS_STORAGE_BUCKET: documents
+      DOCUMENTS_STORAGE_REGION: garage
+      DOCUMENTS_STORAGE_ACCESS_KEY_ID: '[[DOCUMENTS_S3_KEY_ID]]'
+      DOCUMENTS_STORAGE_SECRET_ACCESS_KEY_FILE: /run/nabs/s3-key
+      DOCUMENTS_MAX_BYTES: '10485760'
+      NABS_DOCUMENTS_MAIL_FILE: /run/nabs/mail.json
+      NABS_DOCUMENTS_MAIL_KEY_FILE: /run/nabs/mail.key
+      NABS_DOCUMENTS_PROCUREMENT_INTAKE: procurement:8094
+      NABS_DOCUMENTS_PROCUREMENT_INTAKE_KEY_FILE: /run/nabs/procurement-intake.key
+      DOCUMENTS_MAIL_ANALYSIS_CONFIG: null
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: DOCUMENTS_MONGODB_URI DOCUMENTS_STORAGE_ACCESS_KEY_ID
+    security_opt:
+    - no-new-privileges:true
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/documents
+    depends_on:
+      object-storage-init:
+        condition: service_completed_successfully
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  documents-relay:
+    volumes:
+    - config-documents-relay-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-documents:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c30d7a423ea8088e6c848e9395ae0f0cd1394fdd3d7dab32ef1788fc00214ee5
+    command:
+    - relay
+    restart: unless-stopped
+    environment:
+      DOCUMENTS_MONGODB_URI: mongodb://documents_app:[[DOCUMENTS_DB_PASSWORD]]@mongo:27017/documents?replicaSet=nabs&serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_DOCUMENTS_RELAY_PASSWORD]]'
+      NABS_EXPAND: DOCUMENTS_MONGODB_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/documents
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  delivery-init:
+    restart: "no"
+    image: ghcr.io/notbs-org/runtime-article-delivery:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:cfccd4b5211bc807e0631615b9ef8103406e314e424fea79b65ca7be7633817a
+    command:
+    - init
+    environment:
+      NATS_USER: provisioner
+      NATS_PASSWORD: '[[NATS_ADMIN_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/article-delivery
+    volumes:
+    - config-delivery-init-opt-nabs:/opt/nabs:ro
+    depends_on:
+      nats:
+        condition: service_healthy
+      nabs-init:
+        condition: service_completed_successfully
+  article-relay:
+    volumes:
+    - config-article-relay-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-article-delivery:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:cfccd4b5211bc807e0631615b9ef8103406e314e424fea79b65ca7be7633817a
+    command:
+    - relay
+    restart: unless-stopped
+    environment:
+      NATS_USER: article_relay
+      NATS_PASSWORD: '[[NATS_RELAY_PASSWORD]]'
+      HEARTBEAT_SECONDS: '15'
+      MONGODB_URI: mongodb://master_data_app:[[MASTER_DATA_DB_PASSWORD]]@mongo:27017/master_data?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_EXPAND: MONGODB_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/article-delivery
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  article-receipts:
+    volumes:
+    - config-article-receipts-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-article-delivery:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:cfccd4b5211bc807e0631615b9ef8103406e314e424fea79b65ca7be7633817a
+    command:
+    - consumer
+    restart: unless-stopped
+    environment:
+      NATS_USER: article_receipts
+      NATS_PASSWORD: '[[NATS_RECEIPTS_PASSWORD]]'
+      MONGODB_URI: mongodb://article_receipts_app:[[RECEIPTS_DB_PASSWORD]]@mongo:27017/article_receipts?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_EXPAND: MONGODB_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/article-delivery
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  registry-ledger-owner:
+    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
+    user: 0:0
+    cap_add:
+    - CHOWN
+    command:
+    - python
+    - -c
+    - import os; [os.chown(p, 10001, 10001) for p in ('/var/lib/nabs', '/var/lib/nabs-principals')]
+    network_mode: none
+    <<:
+      read_only: true
+      cap_drop:
+      - ALL
+      security_opt:
+      - no-new-privileges:true
+    volumes:
+    - registry-ledger:/var/lib/nabs
+    - identity-principals:/var/lib/nabs-principals
+    restart: "no"
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  registry-peer:
+    user: 65532:65532
+    command:
+    - python
+    - -B
+    - /opt/nabs/bridge.py
+    - 127.0.0.1:8080=master-data:8080
+    - 127.0.0.1:8090=manufacturing:8090
+    - 127.0.0.1:8092=sales:8092
+    - 127.0.0.1:8093=inventory:8093
+    - 127.0.0.1:8094=procurement:8094
+    - 127.0.0.1:8100=documents:8100
+    - 127.0.0.1:8180=keycloak:8080
+    - 0.0.0.0:8096=127.0.0.1:8095
+    restart: unless-stopped
+    networks:
+    - default
+    - model
+    <<:
+      read_only: true
+      cap_drop:
+      - ALL
+      security_opt:
+      - no-new-privileges:true
+    image: docker.io/library/python:3.13-alpine@sha256:d76f585fb0d5107dd47143da5e61554fd9cae656a30f3470f815cb8475769b6a
+    volumes:
+    - config-registry-peer-opt-nabs:/opt/nabs:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  registry:
+    volumes:
+    - config-registry-etc-nabs:/etc/nabs:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - identity-principals:/etc/nabs/principals
+    - config-registry-run-nabs:/run/nabs:ro
+    - registry-ledger:/var/lib/nabs
+    - config-registry-opt-nabs:/opt/nabs:ro
+    image: ghcr.io/notbs-org/runtime-registry:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:69185f0fd269d94e62140229016a6739a99a49bfe0b0d4a5357f517fb5955534
+    network_mode: service:registry-peer
+    restart: unless-stopped
+    environment:
+      NABS_REGISTRY_KEYCLOAK_SECRET: '[[KEYCLOAK_USERS_CLIENT_SECRET]]'
+      NABS_WORKSPACE_INTENT_CONFIG: /etc/nabs/workspace-models.json
+      NABS_REGISTRY_PORT: '8095'
+      NABS_HEALTH: 8095/health/live
+      NABS_REGISTRY_MONGO_URI: mongodb://registry_app:[[REGISTRY_DB_PASSWORD]]@mongo:27017/registry?replicaSet=nabs&serverSelectionTimeoutMS=3000
+      NABS_OBSERVER_APPROVAL: /etc/nabs/approval.json
+      NABS_REGISTRY_KEYCLOAK: 127.0.0.1:8180
+      NABS_REGISTRY_KEYCLOAK_CLIENT: nabs-users
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: NABS_REGISTRY_KEYCLOAK_SECRET NABS_REGISTRY_MONGO_URI
+    security_opt:
+    - no-new-privileges:true
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/registry
+    depends_on:
+      identity-keys:
+        condition: service_completed_successfully
+      mongo-users:
+        condition: service_completed_successfully
+      identity-setup:
+        condition: service_completed_successfully
+      registry-peer:
+        condition: service_started
+      nabs-init:
+        condition: service_completed_successfully
+  ui:
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/workspace-ui:07c35a0fad6b809d6b402ef8c858239b5fb5e15b@sha256:61c50f3d7ba639b38806e5c91eeb05a8e5147e7ac06ba35df3bb510e6d6a3a8c
+    restart: unless-stopped
+    tmpfs:
+    - /tmp:uid=101,gid=101,mode=0700
+    read_only: true
+    cap_drop:
+    - ALL
+    volumes:
+    - config-ui-etc-nabs-public:/etc/nabs/public:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  proxy:
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1:8080/healthz
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+    - ${NABS_LISTEN:-127.0.0.1}:${NABS_HTTP_PORT:-8081}:8081
+    - ${NABS_LISTEN:-127.0.0.1}:${NABS_HTTPS_PORT:-8443}:8443
+    restart: unless-stopped
+    environment:
+      NABS_HOST: ${NABS_HOST:?Set NABS_HOST to the host name users open, such as erp.example.com}
+    security_opt:
+    - no-new-privileges:true
+    tmpfs:
+    - /data
+    - /config
+    cap_drop:
+    - ALL
+    read_only: true
+    volumes:
+    - config-proxy-etc-caddy:/etc/caddy:ro
+    - config-proxy-run-maintenance:/run/maintenance:ro
+    - config-proxy-etc-nabs-tls:/etc/nabs/tls:ro
+    - config-proxy-run-nabs:/run/nabs:ro
+    depends_on:
+      nabs-init:
+        condition: service_completed_successfully
+  sales:
+    volumes:
+    - config-sales-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-sales-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-sales:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:a629c870253940cbcf47442a7ae355e94003c1210744f7a6fed542d88c7679d2
+    restart: unless-stopped
+    environment:
+      SALES_MONGODB_URI: mongodb://sales_app:[[SALES_DB_PASSWORD]]@mongo:27017/sales?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_BIND: 0.0.0.0:8092
+      NABS_HEALTH: 8092/health/ready
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: SALES_MONGODB_URI
+    cap_drop:
+    - ALL
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/sales
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  sales-relay:
+    volumes:
+    - config-sales-relay-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-sales:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:a629c870253940cbcf47442a7ae355e94003c1210744f7a6fed542d88c7679d2
+    command:
+    - relay
+    restart: unless-stopped
+    environment:
+      SALES_MONGODB_URI: mongodb://sales_app:[[SALES_DB_PASSWORD]]@mongo:27017/sales?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_SALES_RELAY_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD SALES_MONGODB_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/sales
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+      nabs-init:
+        condition: service_completed_successfully
+  sales-shipments-init:
+    restart: "no"
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-sales:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:a629c870253940cbcf47442a7ae355e94003c1210744f7a6fed542d88c7679d2
+    command:
+    - provision-shipments
+    environment:
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_ADMIN_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/sales
+    volumes:
+    - config-sales-shipments-init-opt-nabs:/opt/nabs:ro
+    depends_on:
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  sales-shipments:
+    volumes:
+    - config-sales-shipments-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-sales:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:a629c870253940cbcf47442a7ae355e94003c1210744f7a6fed542d88c7679d2
+    command:
+    - consume-shipments
+    restart: unless-stopped
+    environment:
+      SALES_MONGODB_URI: mongodb://sales_app:[[SALES_DB_PASSWORD]]@mongo:27017/sales?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_SALES_INVENTORY_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD SALES_MONGODB_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/sales
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      sales-shipments-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  procurement:
+    volumes:
+    - config-procurement-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-procurement-run-nabs:/run/nabs:ro
+    - config-procurement-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-procurement:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c1745b08a52e85069df6478a21ff8dcc68a85875fefbaae92676c7b5c433727f
+    command:
+    - serve
+    restart: unless-stopped
+    environment:
+      PROCUREMENT_MONGO_URI: mongodb://procurement_app:[[PROCUREMENT_DB_PASSWORD]]@mongo:27017/procurement?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_BIND: 0.0.0.0:8094
+      NABS_HEALTH: 8094/health/ready
+      NABS_PROCUREMENT_INVENTORY_AUTHORITY: inventory:8093
+      NABS_PROCUREMENT_DOCUMENTS_AUTHORITY: documents:8100
+      NABS_PROCUREMENT_MAIL_INTAKE_KEY_FILE: /run/nabs/procurement-intake.key
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: PROCUREMENT_MONGO_URI
+    cap_drop:
+    - ALL
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/procurement
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  procurement-consumer-init:
+    restart: "no"
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-procurement:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c1745b08a52e85069df6478a21ff8dcc68a85875fefbaae92676c7b5c433727f
+    command:
+    - provision-consumer
+    environment:
+      PROCUREMENT_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
+      PROCUREMENT_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_ADMIN_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/procurement
+    volumes:
+    - config-procurement-consumer-init-opt-nabs:/opt/nabs:ro
+    depends_on:
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  procurement-worker:
+    volumes:
+    - config-procurement-worker-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-procurement:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c1745b08a52e85069df6478a21ff8dcc68a85875fefbaae92676c7b5c433727f
+    command:
+    - consume
+    restart: unless-stopped
+    environment:
+      NATS_PASSWORD: '[[NATS_PROCUREMENT_PASSWORD]]'
+      PROCUREMENT_MONGO_URI: mongodb://procurement_app:[[PROCUREMENT_DB_PASSWORD]]@mongo:27017/procurement?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      PROCUREMENT_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
+      PROCUREMENT_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
+      NATS_URL: nats://nats:4222
+      NABS_EXPAND: NATS_PASSWORD PROCUREMENT_MONGO_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/procurement
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      procurement-consumer-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  procurement-relay:
+    volumes:
+    - config-procurement-relay-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-procurement:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c1745b08a52e85069df6478a21ff8dcc68a85875fefbaae92676c7b5c433727f
+    command:
+    - relay
+    restart: unless-stopped
+    environment:
+      PROCUREMENT_MONGO_URI: mongodb://procurement_app:[[PROCUREMENT_DB_PASSWORD]]@mongo:27017/procurement?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_PROCUREMENT_RELAY_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD PROCUREMENT_MONGO_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/procurement
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  procurement-purchase-receipts:
+    volumes:
+    - config-procurement-purchase-receipts-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-procurement:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:c1745b08a52e85069df6478a21ff8dcc68a85875fefbaae92676c7b5c433727f
+    command:
+    - consume-purchase-receipts
+    restart: unless-stopped
+    environment:
+      PROCUREMENT_MONGO_URI: mongodb://procurement_app:[[PROCUREMENT_DB_PASSWORD]]@mongo:27017/procurement?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_PROCUREMENT_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD PROCUREMENT_MONGO_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/procurement
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      procurement-consumer-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory:
+    volumes:
+    - config-inventory-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-inventory-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - serve
+    restart: unless-stopped
+    environment:
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_BIND: 0.0.0.0:8093
+      NABS_HEALTH: 8093/health/ready
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: INVENTORY_MONGO_URI
+    cap_drop:
+    - ALL
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    depends_on:
+      inventory-provision:
+        condition: service_completed_successfully
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-provision:
+    restart: "no"
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /bin/bash
+    - -c
+    - /usr/local/bin/inventory provision-warehouse && exec /usr/local/bin/inventory provision-stock-threshold
+    environment:
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_EXPAND: INVENTORY_MONGO_URI
+    read_only: true
+    cap_drop:
+    - ALL
+    volumes:
+    - config-inventory-provision-opt-nabs:/opt/nabs:ro
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-consumer-init:
+    restart: "no"
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - provision-consumer
+    environment:
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_ADMIN_PASSWORD]]'
+      NABS_EXPAND: NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    volumes:
+    - config-inventory-consumer-init-opt-nabs:/opt/nabs:ro
+    depends_on:
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-worker:
+    volumes:
+    - config-inventory-worker-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - consume
+    restart: unless-stopped
+    environment:
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_INVENTORY_PASSWORD]]'
+      NABS_EXPAND: INVENTORY_MONGO_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      inventory-consumer-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-plan-relay:
+    volumes:
+    - config-inventory-plan-relay-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - relay-plans
+    restart: unless-stopped
+    environment:
+      NATS_PASSWORD: '[[NATS_INVENTORY_PLAN_PASSWORD]]'
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      INVENTORY_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
+      INVENTORY_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
+      INVENTORY_WAREHOUSE_ID: 49e7372b-0b8d-4363-b610-99ce38348825
+      NABS_EXPAND: INVENTORY_MONGO_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-purchase-worker:
+    volumes:
+    - config-inventory-purchase-worker-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - consume-purchase-orders
+    restart: unless-stopped
+    environment:
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_INVENTORY_PASSWORD]]'
+      NABS_EXPAND: INVENTORY_MONGO_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      inventory-consumer-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  inventory-purchase-relay:
+    volumes:
+    - config-inventory-purchase-relay-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-inventory:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:9f59fc8494d6b3e9e04fa5e8e8d9320c76aff24261a68fd597d4f7f8bb17a7a8
+    command:
+    - relay-purchase-receipts
+    restart: unless-stopped
+    environment:
+      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NATS_URL: nats://nats:4222
+      NATS_PASSWORD: '[[NATS_INVENTORY_RELAY_PASSWORD]]'
+      NABS_EXPAND: INVENTORY_MONGO_URI NATS_PASSWORD
+    read_only: true
+    cap_drop:
+    - ALL
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/inventory
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      delivery-init:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+  manufacturing:
+    volumes:
+    - config-manufacturing-etc-nabs:/etc/nabs:ro
+    - identity-principals:/etc/nabs/principals:ro
+    - identity-keys:/etc/nabs/identity:ro
+    - config-manufacturing-opt-nabs:/opt/nabs:ro
+    security_opt:
+    - no-new-privileges:true
+    image: ghcr.io/notbs-org/runtime-manufacturing:ed7e57ad524a205c7ea0c6b5e39153142f96ae30@sha256:8d5a5815b7f7268a079c6375b1ea2ac2587a70fa3b2289a531524b254c592958
+    restart: unless-stopped
+    environment:
+      MANUFACTURING_MONGODB_URI: mongodb://manufacturing_app:[[MANUFACTURING_DB_PASSWORD]]@mongo:27017/manufacturing?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
+      NABS_BIND: 0.0.0.0:8090
+      NABS_HEALTH: 8090/health/ready
+      NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
+      NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
+      NABS_EXPAND: MANUFACTURING_MONGODB_URI
+    cap_drop:
+    - ALL
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - exec 3<>/dev/tcp/127.0.0.1/$${NABS_HEALTH%%/*} && printf 'GET /%s HTTP/1.0\r\n\r\n' "$${NABS_HEALTH#*/}" >&3 && read -r status <&3 && [[ $$status == *' 20'[04]* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+    read_only: true
+    entrypoint:
+    - /bin/sh
+    - /opt/nabs/run.sh
+    - /usr/local/bin/manufacturing
+    depends_on:
+      mongo-users:
+        condition: service_completed_successfully
+      identity-keys:
+        condition: service_completed_successfully
+      nabs-init:
+        condition: service_completed_successfully
+networks:
+  model:
+    internal: true
+  model-egress:
+    internal: true
+  objects:
+    internal: true
+  identity-db:
+    internal: true
+volumes:
+  mongo-data: {}
+  jetstream-data: {}
+  object-data: {}
+  keycloak-db: {}
+  identity-keys: {}
+  identity-principals: {}
+  registry-ledger: {}
+  nabs-state: {}
+  config-article-receipts-opt-nabs: {}
+  config-article-relay-opt-nabs: {}
+  config-delivery-init-opt-nabs: {}
+  config-documents-etc-nabs: {}
+  config-documents-opt-nabs: {}
+  config-documents-relay-opt-nabs: {}
+  config-documents-run-nabs: {}
+  config-identity-keys-opt-nabs: {}
+  config-identity-setup-opt-nabs: {}
+  config-inventory-consumer-init-opt-nabs: {}
+  config-inventory-etc-nabs: {}
+  config-inventory-opt-nabs: {}
+  config-inventory-plan-relay-opt-nabs: {}
+  config-inventory-provision-opt-nabs: {}
+  config-inventory-purchase-relay-opt-nabs: {}
+  config-inventory-purchase-worker-opt-nabs: {}
+  config-inventory-worker-opt-nabs: {}
+  config-keycloak-db-opt-nabs: {}
+  config-keycloak-opt-keycloak-data-import: {}
+  config-keycloak-opt-keycloak-themes-nabs-demo-v1: {}
+  config-keycloak-opt-keycloak-themes-nabs-v1: {}
+  config-keycloak-opt-nabs: {}
+  config-manufacturing-etc-nabs: {}
+  config-manufacturing-opt-nabs: {}
+  config-master-data-etc-nabs: {}
+  config-master-data-opt-nabs: {}
+  config-master-data-run-nabs: {}
+  config-mongo-init-opt-nabs: {}
+  config-mongo-opt-nabs: {}
+  config-mongo-users-opt-nabs: {}
+  config-nats-etc-nats: {}
+  config-nats-opt-nabs: {}
+  config-object-storage-etc: {}
+  config-object-storage-init-opt-nabs: {}
+  config-object-storage-init-run-nabs: {}
+  config-procurement-consumer-init-opt-nabs: {}
+  config-procurement-etc-nabs: {}
+  config-procurement-opt-nabs: {}
+  config-procurement-purchase-receipts-opt-nabs: {}
+  config-procurement-relay-opt-nabs: {}
+  config-procurement-run-nabs: {}
+  config-procurement-worker-opt-nabs: {}
+  config-proxy-etc-caddy: {}
+  config-proxy-etc-nabs-tls: {}
+  config-proxy-run-maintenance: {}
+  config-proxy-run-nabs: {}
+  config-registry-etc-nabs: {}
+  config-registry-opt-nabs: {}
+  config-registry-peer-opt-nabs: {}
+  config-registry-run-nabs: {}
+  config-sales-etc-nabs: {}
+  config-sales-opt-nabs: {}
+  config-sales-relay-opt-nabs: {}
+  config-sales-shipments-init-opt-nabs: {}
+  config-sales-shipments-opt-nabs: {}
+  config-ui-etc-nabs-public: {}

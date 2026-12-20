@@ -5,6 +5,7 @@ production release yet). The release manifest is [`images.lock`](../images.lock)
 image pinned by digest, versioned together with `compose.yaml`. Each change
 to `images.lock` on `main` gets a `YYYY.MM.DD.N` release tag. `nabsctl status`
 shows the installed release, the checkout release and individual service differences.
+This page covers `nabsctl`; for Coolify and Portainer see [deploy.md](deploy.md).
 
 ## Ground rules
 

@@ -1,0 +1,65 @@
+name: Deploy platforms
+# Deploys deploy/compose.yaml as its users do, on disposable runners with synthetic data:
+# plain Docker Compose from the checkout, Portainer CE from the Git repository, and Coolify from
+# the Git repository. Expensive, so only on request; the deploy file's consistency with
+# compose.yaml and images.lock is checked by `cargo test` in Platform CI.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag that Portainer and Coolify deploy (defaults to the run's branch)
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: deploy-platforms-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  REF: ${{ inputs.ref || github.ref_name }}
+  REPOSITORY: https://github.com/${{ github.repository }}
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: docker compose up of deploy/compose.yaml; sign-in, article, assistant, restart, redeploy
+        run: python3 -B tests/integration/deploy_platforms.py compose
+  portainer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Start Portainer CE with the local Docker environment
+        run: |
+          docker volume create portainer_data
+          docker run -d --name portainer --restart=always -p 127.0.0.1:9443:9443 \
+            -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data \
+            docker.io/portainer/portainer-ce:2.45.6@sha256:5f54937b7cd8db38d917f529153ad77bdd79752fc6beef9b34b45c6ef305ab9f
+      - name: Stack from the Git repository; sign-in, article, assistant, restart, redeploy
+        run: python3 -B tests/integration/deploy_platforms.py portainer --repository "$REPOSITORY" --ref "$REF"
+      - if: failure()
+        run: docker logs --tail 200 portainer
+  coolify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Coolify with its install script
+        run: |
+          curl -fsSL https://cdn.coollabs.io/coolify/install.sh -o "$RUNNER_TEMP/coolify-install.sh"
+          sudo env ROOT_USERNAME=nabs ROOT_USER_EMAIL=ci@example.com \
+            ROOT_USER_PASSWORD="Ci-$(openssl rand -hex 16)-X9" AUTOUPDATE=false \
+            bash "$RUNNER_TEMP/coolify-install.sh"
+      - name: Docker Compose application from the Git repository; sign-in, article, assistant, restart, redeploy
+        run: python3 -B tests/integration/deploy_platforms.py coolify --repository "$REPOSITORY" --ref "$REF"
+      - if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          docker logs --tail 100 coolify

@@ -200,6 +200,22 @@ pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Resu
     replace(dir, selection.workspace_config_name(), &data, MOUNTED)
 }
 
+/// Switch the Workspace assistant off: `workspace-models.json` without its model settings, as
+/// `deploy-init` writes it (its deploy file has no model). Registry then answers that the
+/// assistant is off instead of asking a model.
+pub(super) fn without_model(dir: &Path) -> Result<(), StackError> {
+    let name = "workspace-models.json";
+    let bytes = super::read_limited(&dir.join(name), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
+    let mut config: serde_json::Map<String, Value> =
+        serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)?;
+    if config.remove("model").is_none() {
+        return Ok(());
+    }
+    let mut data = serde_json::to_vec_pretty(&config).map_err(|_| StackError::Encode)?;
+    data.push(b'\n');
+    replace(dir, name, &data, MOUNTED)
+}
+
 /// Bring an existing stack directory to this release: append the generated settings that
 /// compose.env lacks (existing values stay) and give the generated administrator the
 /// permissions of `administrator` (the release's administrator.json) and name the managed
@@ -269,7 +285,12 @@ pub(super) fn refresh(
 }
 
 /// Fill the empty private directory `dir` with a complete stack for `install`.
-pub(super) fn populate(dir: &Path, install: &Install, state: &Path) -> Result<(), StackError> {
+pub(super) fn populate(
+    dir: &Path,
+    install: &Install,
+    state: &Path,
+    admin_password: Option<&str>,
+) -> Result<(), StackError> {
     let secrets = dir.join("secrets");
     let tls = dir.join("tls");
     private_dir(&secrets)?;
@@ -314,7 +335,10 @@ pub(super) fn populate(dir: &Path, install: &Install, state: &Path) -> Result<()
     keys(dir)?;
     certificates(&secrets, &tls, &install.host)?;
 
-    let password = random_hex(16)?;
+    let password = match admin_password {
+        Some(password) => password.to_owned(),
+        None => random_hex(16)?,
+    };
     write(
         dir,
         "admin-password",
@@ -475,8 +499,10 @@ fn realm(install: &Install, origin: &str, password: &str) -> Value {
             "lastName": "Administrator",
             "email": format!("admin@{}", install.host),
             "emailVerified": true,
-            // The generated password works once; Keycloak asks for a new one at first login.
+            // The first password works once; Keycloak asks for a new one at first login. A realm
+            // import does not turn `temporary` into the required action, so name it.
             "credentials": [{"type": "password", "value": password, "temporary": true}],
+            "requiredActions": ["UPDATE_PASSWORD"],
         }],
     })
 }

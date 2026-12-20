@@ -6,11 +6,14 @@
 	http_port 8080
 	https_port 8443
 	persist_config off
+	# Plain HTTP for a TLS proxy in front (deploy/compose.yaml publishes it); keep the
+	# client's scheme and address that proxy forwards.
+	servers :8081 {
+		trusted_proxies static private_ranges
+	}
 }
 
-{$NABS_HOST} {
-	tls /etc/nabs/tls/site.pem /run/nabs/site.key
-
+(workspace) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
@@ -112,6 +115,17 @@
 			reverse_proxy ui:8080
 		}
 	}
+}
+
+{$NABS_HOST} {
+	tls /etc/nabs/tls/site.pem /run/nabs/site.key
+	import workspace
+}
+
+# The same site without TLS, for a TLS proxy in front on the private network. nabsctl does
+# not publish it.
+http://:8081 {
+	import workspace
 }
 
 # Keycloak administration console. Compose publishes this port on 127.0.0.1 unless

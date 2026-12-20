@@ -359,8 +359,10 @@ def prove(nabsctl, stack):
 
     password = (stack / "admin-password").read_text().strip()
     token, changed = sign_in(site, "admin", password)
-    print(f"(a) Signed in as admin through Keycloak's login form"
-          f"{' (first-login password replaced)' if changed else ''}", flush=True)
+    if not changed:
+        raise RuntimeError("Keycloak did not ask to replace the first-login password")
+    print("(a) Signed in as admin through Keycloak's login form; the first-login password had to be replaced",
+          flush=True)
     call = Api(site, token)
     status, _ = call("POST", "/v1/articles:register", {"sku": "X", "name": "x"}, token=False)
     if status != 401:

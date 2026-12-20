@@ -165,6 +165,10 @@ fn init_writes_a_private_complete_stack_once() {
     assert_eq!(user["id"], install.admin_subject.to_string());
     assert_eq!(user["credentials"][0]["value"], password.trim());
     assert_eq!(user["credentials"][0]["temporary"], true);
+    assert_eq!(
+        user["requiredActions"],
+        serde_json::json!(["UPDATE_PASSWORD"])
+    );
     let client = &realm["clients"][0];
     assert_eq!(client["clientId"], CLIENT);
     assert_eq!(client["publicClient"], true);

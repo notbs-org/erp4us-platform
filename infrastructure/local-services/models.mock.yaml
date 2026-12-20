@@ -1,4 +1,6 @@
-# Synthetic default: the model profiles route to the local mock. No upstream, no key.
+# Test model for tests and development only, chosen with
+# NABS_MODEL_GATEWAY_CONFIG=./infrastructure/local-services/models.mock.yaml: the model
+# profiles route to the local mock (synthetic answers). No upstream, no key.
 model_list:
   - model_name: assistant
     litellm_params:

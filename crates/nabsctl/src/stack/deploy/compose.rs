@@ -486,9 +486,10 @@ fn convert(
             ]),
         );
     }
-    // The proxy revision label only makes `nabsctl` recreate the proxy.
+    // The revision labels only make `nabsctl` recreate the proxy and Registry.
     if let Some(Value::Mapping(labels)) = service.get_mut("labels") {
         labels.remove("nabs.proxy.revision");
+        labels.remove("nabs.models.revision");
         if labels.is_empty() {
             service.remove("labels");
         }

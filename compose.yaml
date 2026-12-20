@@ -1,10 +1,12 @@
 # Self-hosted stack of Not Another Business System. Start it with `nabsctl up`, which supplies the image digests
 # from images.lock and the settings and secrets that `nabsctl init` generated.
 #
-# Services without a profile are the core: MongoDB, NATS, Keycloak, Master Data, the
-# Registry assistant behind its model gateway, Documents on Garage, the Workspace UI and
-# the TLS proxy. Profiles add the business owners: sales, purchasing, inventory,
-# manufacturing, diagnostics (`nabsctl up --profile all` selects all of them).
+# Services without a profile are the core: MongoDB, NATS, Keycloak, Master Data, Registry,
+# Documents on Garage, the Workspace UI and the TLS proxy. Profiles add the business owners:
+# sales, purchasing, inventory, manufacturing, diagnostics (`nabsctl up --profile all`
+# selects all of them). nabsctl adds the model gateway (profile model) once compose.env names
+# an AI provider, and the test model (profile model-mock) only when that configuration is
+# models.mock.yaml, for tests and development. Without a provider the assistant is off.
 # Only the proxy publishes ports (the Workspace, and the Keycloak administration console on
 # loopback); every other service stays on private networks.
 
@@ -414,6 +416,7 @@ services:
       - identity-principals:/var/lib/nabs-principals
   registry-ledger:
     <<: *hardened
+    profiles: [model]
     image: &registry ${NABS_IMAGE_REGISTRY:?Run nabsctl up}
     # Provision the budget ledger once; it is never overwritten.
     entrypoint: ["/bin/sh", "-c", "test -e /var/lib/nabs/model-ledger.json || exec registry provision-model-ledger"]
@@ -475,20 +478,28 @@ services:
       - ${NABS_STATE}/secrets/model-gateway.key:/run/nabs/model-gateway.key:ro
       - registry-ledger:/var/lib/nabs
     healthcheck: *owner-health
+    labels:
+      nabs.models.revision: ${NABS_MODELS_REVISION:-}
     depends_on:
       <<: *owner-ready
+      registry-ledger-owner:
+        condition: service_completed_successfully
+      # Only with a model (profile model).
       registry-ledger:
         condition: service_completed_successfully
+        required: false
       identity-setup:
         condition: service_completed_successfully
       registry-peer:
         condition: service_started
       model-gateway:
         condition: service_healthy
+        required: false
   model-gateway:
-    # LiteLLM with TLS. The default configuration routes to the built-in test model; set
-    # NABS_MODEL_GATEWAY_CONFIG, NABS_MODEL_PROVIDER_KEY_FILE and
-    # NABS_MODEL_EGRESS_INTERNAL=false in the install's compose.env for a real provider.
+    # LiteLLM with TLS for the operator's AI provider: set NABS_MODEL_GATEWAY_CONFIG,
+    # NABS_MODEL_PROVIDER_KEY_FILE and NABS_MODEL_EGRESS_INTERNAL=false in the install's
+    # compose.env; nabsctl then selects the profile.
+    profiles: [model]
     image: ghcr.io/berriai/litellm:v1.112.2@sha256:813aeafe4a30ec7238c4d5ccfc8966a4d995cfddad0be2409a149d0ce0f7b10c
     entrypoint: ["/bin/sh", "/opt/nabs/model-gateway.sh"]
     restart: unless-stopped
@@ -526,11 +537,15 @@ services:
       retries: 10
       start_period: 90s
     depends_on:
+      # Only for tests and development (profile model-mock).
       model-mock:
         condition: service_healthy
+        required: false
   model-mock:
-    # Deterministic test model of the default gateway configuration. Synthetic answers only.
+    # Deterministic test model of models.mock.yaml for tests and development. Synthetic
+    # answers only: never for real users.
     <<: *python
+    profiles: [model-mock]
     command: ["python", "-B", "/opt/nabs/model_mock.py"]
     restart: unless-stopped
     networks: [model]
@@ -874,7 +889,7 @@ networks:
   model:
     internal: true
   model-egress:
-    # Only a real provider needs the internet; the default test model does not.
+    # Only a real provider needs the internet; the test model does not.
     internal: ${NABS_MODEL_EGRESS_INTERNAL:-true}
   objects:
     internal: true

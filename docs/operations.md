@@ -93,18 +93,29 @@ Open tasks ("Meine Aufgaben") belong to an area: the predefined roles `sales`, `
 
 Roles are given by name or ID. The seed loads the open work (blocked and overdue purchase orders, unconfirmed ones, supplier invoices to check); a take-over or an absence is made by the people themselves in the Workspace (or an administrator sets an absence through `PUT /v1/admin/users/{id}/absence`), so `demo-data` loads none.
 
-The assistant uses a deterministic test model until a provider is configured: copy
+## AI provider
+
+Without your own AI provider the assistant is off: no model runs, the assistant says that it is
+off instead of answering, and everything else works (mail is sorted
+by rules, search ranks by keywords). To switch it on, copy
 `infrastructure/local-services/models.provider.example.yaml` outside Git, then set
 `NABS_MODEL_GATEWAY_CONFIG` (the copy), `NABS_MODEL_PROVIDER_KEY_FILE` (a file with
-the provider key) and `NABS_MODEL_EGRESS_INTERNAL=false` in `compose.env`, set the
-prices in `workspace-models.json` and run `nabsctl up` again with your usual profiles.
+the provider key) and `NABS_MODEL_EGRESS_INTERNAL=false` in `compose.env` and run
+`nabsctl up` again with your usual profiles. `nabsctl` then starts the model gateway and adds
+the model settings to `workspace-models.json`; set the prices there and run `nabsctl up`
+once more. Removing `NABS_MODEL_GATEWAY_CONFIG` switches the assistant off again.
+
+The deterministic test model (`infrastructure/local-services/models.mock.yaml`) gives
+synthetic answers and is only for tests and development:
+`NABS_MODEL_GATEWAY_CONFIG=./infrastructure/local-services/models.mock.yaml` chooses it.
+Installations from before it needed a choice ran it by default; `nabsctl update` removes it
+there and says so once.
 
 With a provider configured, Documents also sorts each received mail with the gateway's
 cheap, fast route `fast` (type, priority, a one-line summary, the articles a customer
 asks for); give that route a small model in your copy. `nabsctl` switches this on by itself
 once `NABS_MODEL_GATEWAY_CONFIG` is set. `DOCUMENTS_MAIL_ANALYSIS_CONFIG=off` in
-`compose.env` switches it off (rules only); `DOCUMENTS_MAIL_ANALYSIS_CONFIG=/etc/nabs/mail-analysis.json`
-switches it on also with the test model. Route, monthly token limit and calls per minute
+`compose.env` switches it off (rules only). Route, monthly token limit and calls per minute
 are in `mail-analysis.json` in the stack directory; edits stay. Without the model, or when
 its budget is used up, mail is sorted by rules.
 
@@ -293,7 +304,8 @@ failover); one NATS with JetStream carries events.
 | `nats` (+ `delivery-init`), `article-relay`, `article-receipts` | Broker, streams; Article outbox → NATS → receipts | core | `jetstream-data` |
 | `keycloak` (+ `keycloak-db`, `identity-keys`, `identity-setup`) | Login; realm keys published to the owners | core | `keycloak-db`, `identity-keys`, `identity-setup` |
 | `master-data`, `documents` (+ `object-storage`), `documents-relay` | Articles, partners, images; private document storage and company mail; publishes mail events | core | `object-data` |
-| `registry` (+ `registry-peer`, `registry-ledger`, `model-gateway`, `model-mock`) | Assistant, roles and managed grants | core | `registry-ledger`, `identity-principals` |
+| `registry` (+ `registry-peer`) | Assistant, roles and managed grants | core | `registry-ledger`, `identity-principals` |
+| `model-gateway`, `registry-ledger` (+ `model-mock`, the test model) | Model gateway and budget of the assistant | `model` (`model-mock`), chosen by `nabsctl` from `NABS_MODEL_GATEWAY_CONFIG` | — |
 | `ui`, `proxy` | Workspace and TLS proxy | core | — |
 | `sales`, `sales-relay`, `sales-shipments` | Quotations, orders; publishes confirmed orders | `sales` | — |
 | `procurement`, `procurement-worker`, `procurement-relay`, `procurement-purchase-receipts` | Purchase proposals and orders | `purchasing` | — |

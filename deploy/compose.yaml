@@ -882,8 +882,8 @@ services:
       NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
       NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
       NABS_EXPAND: NABS_REGISTRY_KEYCLOAK_SECRET NABS_REGISTRY_MONGO_URI
-    security_opt:
-    - no-new-privileges:true
+    cap_drop:
+    - ALL
     healthcheck:
       test:
       - CMD
@@ -894,15 +894,17 @@ services:
       timeout: 3s
       retries: 60
       start_period: 60s
+    security_opt:
+    - no-new-privileges:true
     read_only: true
-    cap_drop:
-    - ALL
     entrypoint:
     - /bin/sh
     - /opt/nabs/run.sh
     - /usr/local/bin/registry
     depends_on:
       identity-keys:
+        condition: service_completed_successfully
+      registry-ledger-owner:
         condition: service_completed_successfully
       mongo-users:
         condition: service_completed_successfully

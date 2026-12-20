@@ -3,7 +3,8 @@
 
 Usage:
   self_host.py --nabsctl PATH --check-config
-      Generate a stack and check the Compose model (no containers).
+      Generate a stack and check the Compose model (no containers): no model service
+      without a provider, the test model only when compose.env chooses models.mock.yaml.
   self_host.py --nabsctl PATH [--backend DIR] --ui DIR
       On a disposable Docker host: start the core with the Backend images pinned in
       images.lock (or built from --backend) and the UI built from its checkout, then
@@ -11,7 +12,8 @@ Usage:
             the real Keycloak login form with the generated administrator
             (authorization code + PKCE, as the Workspace does) and call the owners with
             that access token through the TLS proxy,
-        (b) ask the Registry assistant, answered through LiteLLM and the test model,
+        (b) ask the Registry assistant, answered through LiteLLM and the test model, which
+            compose.env chooses explicitly (NABS_MODEL_GATEWAY_CONFIG=models.mock.yaml),
         (c) upload a document to Documents (Garage) and download it unchanged, search it
             with the embedding route of the test model, then sign out with id_token_hint:
             no Keycloak confirmation, straight back to /local-access,
@@ -31,6 +33,8 @@ Usage:
             open quotations and a user whose role writes everywhere but only reads in
             Administration; that user is the public demo account with the password `demo`,
             which the login page shows; it signs in and works; a second run changes nothing.
+            Before that, compose.env loses the test model: `up` says it removed it, no model
+            service runs and the assistant says it is off.
 """
 
 import argparse
@@ -408,7 +412,7 @@ def prove(nabsctl, stack):
     if after["documents"] <= before["documents"]:
         raise RuntimeError(f"The document did not land in Garage: {before} -> {after}")
     print(f"(c) Document of {len(data)} bytes stored in Garage and downloaded unchanged", flush=True)
-    # compose.env turned the embeddings on with the test model: the question is embedded too.
+    # compose.env chose the test model, whose embedding route nabsctl switches on: the question is embedded too.
     search = lambda: call.ok(200, "POST", "/v1/documents/search", {"query": "servo motor datasheet"})
     if not eventually(lambda: search()["ranking"] == "hybrid", 60):
         raise RuntimeError(f"Document search did not use the embedding route: {search()!r:.400}")
@@ -499,7 +503,7 @@ def restored(nabsctl, root, proof):
     if denied.returncode != 4 or json.loads(denied.stderr)["code"] != "backup_integrity":
         raise RuntimeError(f"verify must refuse a damaged backup: {denied.stderr!r}")
     update = json.loads(subprocess.check_output([*base, "update"], timeout=3600))
-    if update["added_settings"] or update["changed_images"]:
+    if update["added_settings"] or update["changed_images"] or update["up"]["assistant_switched_off"]:
         raise RuntimeError(f"update of an unchanged release must change nothing: {update}")
     print(f"(d) Backup {bundle.name} verified, a damaged copy refused, update recreated the stack",
           flush=True)
@@ -530,8 +534,19 @@ def restored(nabsctl, root, proof):
 def demo(nabsctl, root):
     """Demo data, a user from an operator file and one reset (the deployment is disposable)."""
     base = [nabsctl, "--root", root, "--platform-dir", PLATFORM, "--output", "json"]
-    subprocess.run([*base, "up", "--profile", "sales", "--profile", "purchasing", "--profile", "inventory"],
-                   check=True, timeout=1800)
+    # Without an AI provider of its own the installation has no model: no test model either.
+    env = root / "stack/compose.env"
+    env.write_text("".join(line for line in env.read_text().splitlines(keepends=True)
+                           if not line.startswith("NABS_MODEL_GATEWAY_CONFIG=")))
+    started = json.loads(subprocess.check_output(
+        [*base, "up", "--profile", "sales", "--profile", "purchasing", "--profile", "inventory"], timeout=1800))
+    if not started["assistant_switched_off"]:
+        raise RuntimeError(f"up must say that it removed the test model: {json.dumps(started)[:400]}")
+    containers = subprocess.check_output([*base, "compose", "--", "--profile", "*", "ps", "-a",
+                                          "--format", "{{.Service}}"], text=True, timeout=120).split()
+    if {"model-mock", "model-gateway", "registry-ledger"} & set(containers):
+        raise RuntimeError(f"Model services must not run without a provider: {sorted(containers)}")
+    print("    Without a provider up removed the test model and the gateway", flush=True)
     refused = subprocess.run([*base, "demo-data"], capture_output=True, timeout=1800)
     if refused.returncode != 12 or json.loads(refused.stderr.splitlines()[-1])["code"] != "company_not_empty":
         raise RuntimeError(f"demo-data must refuse a company with data: {refused.stderr[-300:]!r}")
@@ -570,6 +585,11 @@ def demo(nabsctl, root):
     call = Api(site, token)
     if not eventually(lambda: call("GET", "/v1/articles?limit=1")[0] == 200, 30):
         raise RuntimeError("The demo user cannot read articles")
+    answer = call.ok(200, "POST", "/v1/workspace/goals",
+                     {"text": "Which parts mention Servo motor?", "mode": "assistant_v1", "allow_model": True})
+    if answer.get("kind") != "clarification" or answer.get("reason") != "model_disabled":
+        raise RuntimeError(f"The assistant must be off without a provider: {json.dumps(answer)[:600]}")
+    print("    Without a provider the assistant says it is off; no test model answers", flush=True)
     # Three demo companies: the German and the English machine builder and the bookstore.
     companies = seed.get("companies", [])
     if ([(company["profile"], company["organization"], company["state"]) for company in companies]
@@ -684,6 +704,14 @@ def check_config(nabsctl, root):
     for path in ("compose.env", "admin-password"):
         if (stack / path).stat().st_mode & 0o077:
             raise SystemExit(f"{path} must be private")
+    services = lambda: set(subprocess.check_output([*compose, "config", "--services"], text=True,
+                                                   timeout=120).split())
+    models = {"model-mock", "model-gateway", "registry-ledger"}
+    if services() & models:
+        raise SystemExit(f"Without a provider no model service may start: {sorted(services() & models)}")
+    choose_test_model(root)
+    if not models <= services():
+        raise SystemExit("compose.env chose the test model, but it would not start")
     # A platform copy whose images.lock lacks the UI image: up must refuse it.
     unpublished = root.parent / "unpublished-platform"
     shutil.copytree(PLATFORM, unpublished, ignore=shutil.ignore_patterns(".git", "target"))
@@ -698,6 +726,13 @@ def check_config(nabsctl, root):
           "hardened services, private secrets; up refuses unpublished images")
 
 
+def choose_test_model(root):
+    """Choose the test model as the AI provider, as only tests and development do: the assistant,
+    the mail analysis and the search embeddings then answer synthetically."""
+    with (root / "stack/compose.env").open("a") as env:
+        env.write("NABS_MODEL_GATEWAY_CONFIG=./infrastructure/local-services/models.mock.yaml\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--nabsctl", type=Path, required=True)
@@ -709,12 +744,10 @@ def main():
     with TemporaryDirectory(prefix="nabs-self-host-") as directory:
         root = Path(directory) / "deployment"
         subprocess.run([nabsctl, "--root", root, "init", "--disposable"], check=True, timeout=120)
-        # Search embeddings with the test model (an operator's provider turns them on by itself).
-        with (root / "stack/compose.env").open("a") as env:
-            env.write("DOCUMENTS_EMBEDDING_CONFIG=/etc/nabs/embedding.json\n")
         if args.check_config:
             check_config(nabsctl, root)
             return
+        choose_test_model(root)
         base = [nabsctl, "--root", root, "--platform-dir", PLATFORM]
         started = monotonic()
         try:

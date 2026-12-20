@@ -29,11 +29,11 @@ the platform directory. `init` writes everything into `.nabs/` (git-ignored,
 | `secrets/` | Garage, model gateway and TLS keys, the mail and e-invoice hand-off keys, the Keycloak realm with `admin` |
 | `tls/ca.pem` | Local CA of the site and gateway certificates; its key is not kept |
 | `identity-policy.json` | Issuer, the first administrator `admin` (company `ddcae139…`) and `principals_file`, where Registry keeps everyone's roles |
-| `workspace-models.json`, `mail-analysis.json`, `approval.json`, `demo-oidc.json` | Assistant, mail analysis, observer and Workspace sign-in settings |
+| `workspace-models.json`, `mail-analysis.json`, `embedding.json`, `approval.json`, `demo-oidc.json` | Assistant, mail analysis, search embeddings, observer and Workspace sign-in settings |
 
 Files mounted into containers are `0644` inside the private directory because the
 containers run as other users. `.nabs/` is the only copy of the secrets, so back it
-up together with the volumes (see [Update, backup and restore](#update-backup-and-restore)). `init --host erp.example.com [--port 443] [--listen 0.0.0.0]` sets the
+up together with the volumes (see [Update, backup and restore](#update-backup-and-restore)). `init --host nabs.example.com [--port 443] [--listen 0.0.0.0]` sets the
 public name; the certificate comes from the local CA, so import `tls/ca.pem` in browsers
 or put a trusted TLS proxy in front. Running `init` again keeps the existing settings. Choose a new directory for
 a different host, port or listen address.
@@ -69,7 +69,7 @@ the stack runs: `nabsctl user add --email E --first-name F --last-name L --role 
 administrator cannot be removed there either (exit status 10).
 
 Start Sales and Inventory first, for example with `nabsctl up --profile all`.
-`nabsctl demo-data [--profile machine-builder|small-shop|bookstore] [--users FILE]` loads the Backend's synthetic seed (articles, partners, stock, open quotations) into an empty company through the owner APIs and applies roles and users from an operator file (see `--help`); with `machine-builder` and a Backend that offers it, the demo has two companies: the German one in the installation's company, which the Workspace opens after sign-in, and the English one in a second company of the same tenant, selectable in the company switcher; the file's roles and users apply to both. `bookstore` loads a small bookshop instead (books with ISBN, author and publisher, stationery, a gift card, stock on shelves in one shop, one order waiting at the counter). The assistant works only in the installation's company; `nabsctl reset` deletes the data volumes but keeps `.nabs/`, only on a deployment created with `nabsctl init --disposable`, and asks for the host name unless `--yes`.
+`nabsctl demo-data [--users FILE]` loads the Backend's synthetic seed (articles, partners, stock, open quotations) through the owner APIs into three companies of the same tenant and applies roles and users from an operator file (see `--help`): the German machine builder Musterwerk in the installation's company, which the Workspace opens after sign-in, the English machine builder and the bookstore Buchhandlung am Beispielplatz (books with ISBN, author and publisher, stationery, a gift card, stock on shelves in one shop, one order waiting at the counter), both selectable in the company switcher. The installation's company must be empty; the file's roles and users apply to all three. The assistant works only in the installation's company; `nabsctl reset` deletes the data volumes but keeps `.nabs/`, only on a deployment created with `nabsctl init --disposable`, and asks for the host name unless `--yes`.
 
 On a disposable deployment the users file may mark one user as the public demo account. Its password may be shorter than 12 characters, and the Keycloak login page shows "Demo access: EMAIL / PASSWORD" with a "Sign in as demo" button that fills in and submits the normal login form:
 
@@ -99,13 +99,22 @@ the provider key) and `NABS_MODEL_EGRESS_INTERNAL=false` in `compose.env`, set t
 prices in `workspace-models.json` and run `nabsctl up` again with your usual profiles.
 
 With a provider configured, Documents also sorts each received mail with the gateway's
-cheap, fast route `erp-fast` (type, priority, a one-line summary, the articles a customer
+cheap, fast route `fast` (type, priority, a one-line summary, the articles a customer
 asks for); give that route a small model in your copy. `nabsctl` switches this on by itself
 once `NABS_MODEL_GATEWAY_CONFIG` is set. `DOCUMENTS_MAIL_ANALYSIS_CONFIG=off` in
 `compose.env` switches it off (rules only); `DOCUMENTS_MAIL_ANALYSIS_CONFIG=/etc/nabs/mail-analysis.json`
 switches it on also with the test model. Route, monthly token limit and calls per minute
 are in `mail-analysis.json` in the stack directory; edits stay. Without the model, or when
 its budget is used up, mail is sorted by rules.
+
+Document search ranks passages by meaning when your copy has the `embedding` route: enter
+your provider's embedding model there (`model: openai/<model id>`, see the example), set
+`dimensions` in `embedding.json` in the stack directory to that model's vector size and run
+`nabsctl up` again; `nabsctl` switches the embeddings on by itself once the route is there.
+Without the route, search ranks by keywords. A changed model or `dimensions` rebuilds the
+stored vectors in the background. `nabsctl update` renames the routes of earlier releases
+(`erp-assistant`, `erp-reasoning`, `erp-fast`) once to `assistant`, `reasoning` and `fast`
+in your copy and in the stack directory, and says so.
 
 Each model profile in `workspace-models.json` declares the input it accepts as
 `openai.max_input_tokens`; the assistant sizes every prompt from it (about 2.5 bytes per

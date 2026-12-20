@@ -64,7 +64,7 @@ function authorize() {
 async function hasTheme(page) {
   await expect(page.locator('#kc-header-wrapper')).toHaveText('Not Another Business System');
   await expect(page.locator('body')).toHaveCSS(
-    '--erp-primary',
+    '--nabs-primary',
     await page
       .locator('body')
       .evaluate((el) =>

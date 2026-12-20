@@ -12,8 +12,9 @@ Usage:
             (authorization code + PKCE, as the Workspace does) and call the owners with
             that access token through the TLS proxy,
         (b) ask the Registry assistant, answered through LiteLLM and the test model,
-        (c) upload a document to Documents (Garage) and download it unchanged, then sign
-            out with id_token_hint: no Keycloak confirmation, straight back to /local-access,
+        (c) upload a document to Documents (Garage) and download it unchanged, search it
+            with the embedding route of the test model, then sign out with id_token_hint:
+            no Keycloak confirmation, straight back to /local-access,
         (d) `nabsctl backup create` and `backup verify`, refuse a damaged copy, run
             `nabsctl update`, then `down` and `backup restore` into a new deployment and
             find the administrator, the article and the document again.
@@ -57,6 +58,8 @@ HOST = "nabs.localhost"
 TENANT = "ddcae139-c1e8-47d2-8b48-349cb6f30ce5"
 ORGANIZATION = "3e793fb5-75a7-45f6-8f66-45a58fcec674"
 DEMO_SECOND_ORGANIZATION = "b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39"
+DEMO_THIRD_ORGANIZATION = "c4d9a3f6-1e27-4b85-b0c3-7a5e2d9f6b14"
+DEMO_ORGANIZATIONS = (ORGANIZATION, DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION)
 CLIENT = "nabs-workspace"
 # Counts objects per bucket with the Garage admin API from inside the private network.
 COUNT = """
@@ -403,6 +406,11 @@ def prove(nabsctl, stack):
     if after["documents"] <= before["documents"]:
         raise RuntimeError(f"The document did not land in Garage: {before} -> {after}")
     print(f"(c) Document of {len(data)} bytes stored in Garage and downloaded unchanged", flush=True)
+    # compose.env turned the embeddings on with the test model: the question is embedded too.
+    search = lambda: call.ok(200, "POST", "/v1/documents/search", {"query": "servo motor datasheet"})
+    if not eventually(lambda: search()["ranking"] == "hybrid", 60):
+        raise RuntimeError(f"Document search did not use the embedding route: {search()!r:.400}")
+    print("    Document search ranked by keywords and the embedding route", flush=True)
     sign_out(site)
     print("    Signed out without a Keycloak confirmation, back on /local-access", flush=True)
     return {"password": changed or password, "article": article["id"], "document": document_id,
@@ -560,22 +568,22 @@ def demo(nabsctl, root):
     call = Api(site, token)
     if not eventually(lambda: call("GET", "/v1/articles?limit=1")[0] == 200, 30):
         raise RuntimeError("The demo user cannot read articles")
-    # The pinned Backend's seed names a German and an English machine-builder company.
+    # Three demo companies: the German and the English machine builder and the bookstore.
     companies = seed.get("companies", [])
     if ([(company["profile"], company["organization"], company["state"]) for company in companies]
-            != [("machine-builder-de", ORGANIZATION, "loaded"),
-                ("machine-builder", DEMO_SECOND_ORGANIZATION, "loaded")]):
-        raise RuntimeError(f"Expected the German and the English demo company: {companies!r:.400}")
-    # The German company first, the English one second; the file's user has both.
-    eventually(lambda: len(call.ok(200, "GET", "/v1/session")["grants"]) == 2, 30)
+            != [(profile, organization, "loaded") for profile, organization in zip(
+                ("machine-builder-de", "machine-builder", "bookstore"), DEMO_ORGANIZATIONS)]):
+        raise RuntimeError(f"Expected the three demo companies: {companies!r:.400}")
+    # The company switcher offers all three, the installation's first; the file's user has them.
+    eventually(lambda: len(call.ok(200, "GET", "/v1/session")["grants"]) == 3, 30)
     grants = call.ok(200, "GET", "/v1/session")["grants"]
-    if len(grants) != 2 or grants[0]["organization_id"] != ORGANIZATION:
-        raise RuntimeError(f"Expected two demo companies, the installation's first: {grants!r:.400}")
+    if [grant["organization_id"] for grant in grants] != list(DEMO_ORGANIZATIONS):
+        raise RuntimeError(f"Expected three demo companies, the installation's first: {grants!r:.400}")
     names = [Api(site, token, organization).ok(200, "GET", "/v1/company-profile")["legal_name"]
-             for organization in (ORGANIZATION, DEMO_SECOND_ORGANIZATION)]
-    if names != ["Musterwerk Maschinenbau GmbH", "Example Machine Works GmbH"]:
+             for organization in DEMO_ORGANIZATIONS]
+    if names != ["Musterwerk Maschinenbau GmbH", "Example Machine Works GmbH", "Buchhandlung am Beispielplatz"]:
         raise RuntimeError(f"Unexpected demo company names: {names!r}")
-    print(f"    demo companies: {names[0]} (default), {names[1]}", flush=True)
+    print(f"    demo companies: {names[0]} (default), {names[1]}, {names[2]}", flush=True)
     status, _, oidc = site.request("GET", "/demo-oidc.json")
     if status != 200 or json.loads(oidc).get("workspaceAttention") is not True:
         raise RuntimeError("The purchasing profile is missing Today")
@@ -699,6 +707,9 @@ def main():
     with TemporaryDirectory(prefix="nabs-self-host-") as directory:
         root = Path(directory) / "deployment"
         subprocess.run([nabsctl, "--root", root, "init", "--disposable"], check=True, timeout=120)
+        # Search embeddings with the test model (an operator's provider turns them on by itself).
+        with (root / "stack/compose.env").open("a") as env:
+            env.write("DOCUMENTS_EMBEDDING_CONFIG=/etc/nabs/embedding.json\n")
         if args.check_config:
             check_config(nabsctl, root)
             return

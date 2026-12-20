@@ -5,9 +5,7 @@ use nabsctl::backup::{self, BackupError};
 use nabsctl::config::{Channel, ConfigError, DeploymentConfig, Profile};
 use nabsctl::docker::{self, ProbeError};
 use nabsctl::stack::maintenance;
-use nabsctl::stack::{
-    self, AccessCommand, InitOptions, SeedProfile, StackError, StackProfile, UpOptions,
-};
+use nabsctl::stack::{self, AccessCommand, InitOptions, StackError, StackProfile, UpOptions};
 use serde::Serialize;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -103,12 +101,11 @@ enum Command {
     /// Serve the admin panel's restarts, updates and rollbacks of single services:
     /// Diagnostics reaches this agent on a socket in the stack directory. Runs until stopped.
     Agent,
-    /// Load synthetic demo data (articles, partners, stock, open quotations) into the empty
-    /// company through the owner APIs; optionally apply roles and users from a file.
+    /// Load synthetic demo data (articles, partners, stock, open quotations) through the owner
+    /// APIs: the German machine builder into the empty installation's company, the English one
+    /// and a bookstore into two more companies; optionally apply roles and users from a file
+    /// (the users get their roles in all three companies).
     DemoData {
-        /// Profile of the Backend seed.
-        #[arg(long, value_enum, default_value_t = SeedProfile::MachineBuilder)]
-        profile: SeedProfile,
         /// JSON file of roles and users to create, e.g. {"roles": [{"name": "Visitor", "areas":
         /// {"*": "all", "administration": "read"}}], "users": [{"email": "v@example.com",
         /// "first_name": "Vera", "last_name": "Visitor", "roles": ["Visitor"], "password_file":
@@ -408,7 +405,7 @@ fn run(
                 output,
                 &result,
                 format_args!(
-                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\nChanged images: {}\n{}",
+                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\n{}Changed images: {}\n{}",
                     release_text(result.up.release.as_deref(), !result.up.built.is_empty()),
                     result.up.url,
                     list(result.added_settings.iter()),
@@ -417,6 +414,7 @@ fn run(
                     } else {
                         "unchanged"
                     },
+                    renamed_routes(&result.renamed_model_routes),
                     list(result.changed_images.iter()),
                     endpoints(&result.up.admin_endpoints),
                 ),
@@ -489,8 +487,8 @@ fn run(
                 code => Err(CliError::Passthrough(code.unwrap_or(-1))),
             }
         }
-        Command::DemoData { profile, users } => {
-            let report = stack::demo_data(root, platform, profile, users.as_deref())?;
+        Command::DemoData { users } => {
+            let report = stack::demo_data(root, platform, users.as_deref())?;
             let applied = |items: &[stack::Applied]| {
                 list(
                     items
@@ -507,8 +505,14 @@ fn run(
                         "Demo data is already loaded; nothing changed".to_owned()
                     } else {
                         format!(
-                            "Loaded the {} demo data: {} articles, {} partners, stock for {} articles, {} open quotations",
-                            report.seed["profile"].as_str().unwrap_or("-"),
+                            "Loaded the demo companies {}; the first has {} articles, {} partners, stock for {} articles, {} open quotations",
+                            list(
+                                report.seed["companies"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|company| company["profile"].as_str())
+                            ),
                             report.seed["articles"],
                             report.seed["partners"],
                             report.seed["stocked_articles"],
@@ -781,6 +785,17 @@ fn release_text(release: Option<&str>, development_build: bool) -> &str {
         None if development_build => "none (development build)",
         None => "unknown (the platform checkout is not at a named release)",
     }
+}
+
+/// The line `update` prints when it renamed the model routes, or nothing.
+fn renamed_routes(files: &[std::path::PathBuf]) -> String {
+    if files.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Model routes renamed (erp-assistant, erp-reasoning, erp-fast are now assistant, reasoning, fast) in: {}\n",
+        list(files.iter().map(|file| file.display()))
+    )
 }
 
 fn list<T: std::fmt::Display>(items: impl Iterator<Item = T>) -> String {

@@ -3,7 +3,7 @@
 # NABS_MODEL_PROVIDER_KEY_FILE; never put it in this file.
 # Set matching prices in .nabs/stack/workspace-models.json ("cost").
 model_list:
-  - model_name: erp-assistant
+  - model_name: assistant
     litellm_params:
       model: openai/REPLACE-assistant-model-id
       api_base: https://inference.example.invalid/v1
@@ -14,7 +14,7 @@ model_list:
       mode: chat
       max_input_tokens: 8192
       max_output_tokens: 2048
-  - model_name: erp-reasoning
+  - model_name: reasoning
     litellm_params:
       model: openai/REPLACE-reasoning-model-id
       api_base: https://inference.example.invalid/v1
@@ -27,7 +27,7 @@ model_list:
       max_output_tokens: 2048
   # The cheap, fast route: Documents' mail analysis (type, priority, summary, request lines).
   # A small, inexpensive model is enough; one call per received mail.
-  - model_name: erp-fast
+  - model_name: fast
     litellm_params:
       model: openai/REPLACE-fast-model-id
       api_base: https://inference.example.invalid/v1
@@ -38,6 +38,18 @@ model_list:
       mode: chat
       max_input_tokens: 8192
       max_output_tokens: 512
+  # Documents' search: an embedding model ranks passages by meaning. Set "dimensions" in
+  # .nabs/stack/embedding.json to its vector size. Without this route, search uses keywords.
+  - model_name: embedding
+    litellm_params:
+      model: openai/REPLACE-embedding-model-id
+      api_base: https://inference.example.invalid/v1
+      api_key: os.environ/MODEL_PROVIDER_API_KEY
+      timeout: 15
+      rpm: 120
+    model_info:
+      mode: embedding
+      max_input_tokens: 8192
 
 router_settings:
   num_retries: 0

@@ -281,7 +281,7 @@ services:
     <<: *hardened
     image: ${NABS_IMAGE_DOCUMENTS:?Run nabsctl up}
     restart: unless-stopped
-    # model: the gateway's fast route for the mail analysis.
+    # model: the gateway's fast route for the mail analysis, its embedding route for search.
     networks: [default, objects, model]
     environment:
       <<: *identity-env
@@ -308,6 +308,9 @@ services:
       # NABS_MODEL_GATEWAY_CONFIG names a provider; `off` in compose.env switches it off.
       # Unset: received mail is sorted by rules only.
       DOCUMENTS_MAIL_ANALYSIS_CONFIG:
+      # Search embeddings (/etc/nabs/embedding.json): nabsctl sets it once the provider
+      # configuration has the `embedding` route. Unset: search ranks by keywords only.
+      DOCUMENTS_EMBEDDING_CONFIG:
     volumes:
       - *policy
       - *principals
@@ -318,6 +321,7 @@ services:
       - ${NABS_STATE}/secrets/documents-mail.key:/run/nabs/mail.key:ro
       - &intake-key ${NABS_STATE}/secrets/procurement-intake.key:/run/nabs/procurement-intake.key:ro
       - ${NABS_STATE}/mail-analysis.json:/etc/nabs/mail-analysis.json:ro
+      - ${NABS_STATE}/embedding.json:/etc/nabs/embedding.json:ro
       - ${NABS_STATE}/tls/ca.der:/etc/nabs/model-gateway-ca.der:ro
       - ${NABS_STATE}/secrets/model-gateway.key:/run/nabs/model-gateway.key:ro
     healthcheck: *owner-health

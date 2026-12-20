@@ -25,14 +25,17 @@ mod generate;
 pub mod maintenance;
 
 pub use access::AccessCommand;
-pub use demo::{Applied, DemoReport, SeedProfile, demo_data};
+pub use demo::{Applied, DemoReport, demo_data};
 
 /// The installation's company scope; the NATS subjects carry the same tenant.
 pub const TENANT: &str = "ddcae139-c1e8-47d2-8b48-349cb6f30ce5";
 pub const ORGANIZATION: &str = "3e793fb5-75a7-45f6-8f66-45a58fcec674";
-/// The demo's second company (the English one), next to the installation's own in the same
-/// tenant. It sorts after `ORGANIZATION`, so the Workspace offers the installation's company first.
+/// The demo's second company (the English machine builder), next to the installation's own in
+/// the same tenant. It sorts after `ORGANIZATION`, so the Workspace offers the installation's
+/// company first.
 pub const DEMO_SECOND_ORGANIZATION: &str = "b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39";
+/// The demo's third company (the bookstore); it sorts last.
+pub const DEMO_THIRD_ORGANIZATION: &str = "c4d9a3f6-1e27-4b85-b0c3-7a5e2d9f6b14";
 const REALM: &str = "nabs";
 /// The Workspace UI accepts only this client ID.
 const CLIENT: &str = "nabs-workspace";
@@ -504,18 +507,47 @@ pub(crate) struct Stack {
     pub(crate) platform: PathBuf,
 }
 
-/// Documents' mail analysis is on once compose.env names a model provider
-/// (`NABS_MODEL_GATEWAY_CONFIG`), unless compose.env sets `DOCUMENTS_MAIL_ANALYSIS_CONFIG`
-/// itself: `off` switches it off, a path turns it on also with the test model.
-fn mail_analysis(env: &str) -> Option<&'static str> {
-    let value = |name: &str| {
-        env.lines()
-            .find_map(|line| line.trim().strip_prefix(name)?.strip_prefix('='))
-            .map(str::trim)
-    };
-    (value("NABS_MODEL_GATEWAY_CONFIG").is_some_and(|path| !path.is_empty())
-        && value("DOCUMENTS_MAIL_ANALYSIS_CONFIG").is_none())
-    .then_some("/etc/nabs/mail-analysis.json")
+/// The value compose.env gives `name`, if it names it.
+fn env_value<'a>(env: &'a str, name: &str) -> Option<&'a str> {
+    env.lines()
+        .find_map(|line| line.trim().strip_prefix(name)?.strip_prefix('='))
+        .map(str::trim)
+}
+
+/// Whether the operator's model provider configuration (LiteLLM YAML) has the `embedding` route.
+fn has_embedding_route(provider: &str) -> bool {
+    provider.lines().any(|line| {
+        let line = line.trim();
+        let line = line.strip_prefix("- ").unwrap_or(line).trim_start();
+        line.strip_prefix("model_name:")
+            .is_some_and(|name| name.trim().trim_matches(['"', '\'']) == "embedding")
+    })
+}
+
+/// Documents' model features that nabsctl switches on, as (variable, settings file): mail
+/// analysis once compose.env names a model provider (`NABS_MODEL_GATEWAY_CONFIG`), search
+/// embeddings once that provider configuration (`provider`) has the `embedding` route. A
+/// variable that compose.env sets itself wins: `off` switches the feature off, a path turns
+/// it on also with the test model.
+fn model_features(env: &str, provider: Option<&str>) -> Vec<(&'static str, &'static str)> {
+    let configured =
+        env_value(env, "NABS_MODEL_GATEWAY_CONFIG").is_some_and(|path| !path.is_empty());
+    [
+        (
+            "DOCUMENTS_MAIL_ANALYSIS_CONFIG",
+            "/etc/nabs/mail-analysis.json",
+            configured,
+        ),
+        (
+            "DOCUMENTS_EMBEDDING_CONFIG",
+            "/etc/nabs/embedding.json",
+            configured && provider.is_some_and(has_embedding_route),
+        ),
+    ]
+    .into_iter()
+    .filter(|(name, _, on)| *on && env_value(env, name).is_none())
+    .map(|(name, path, _)| (name, path))
+    .collect()
 }
 
 impl Stack {
@@ -679,13 +711,23 @@ impl Stack {
             .envs(&selection.images)
             .envs(&selection.sources);
         let env = fs::read_to_string(self.dir.join("compose.env")).unwrap_or_default();
-        if let Some(path) = mail_analysis(&env) {
-            command.env("DOCUMENTS_MAIL_ANALYSIS_CONFIG", path);
+        let provider = self.model_provider_config(&env);
+        let provider = provider.and_then(|path| fs::read_to_string(path).ok());
+        for (name, path) in model_features(&env, provider.as_deref()) {
+            command.env(name, path);
         }
         for profile in &selection.profiles {
             command.args(["--profile", profile]);
         }
         command
+    }
+
+    /// The operator's model provider configuration (`NABS_MODEL_GATEWAY_CONFIG`; a relative
+    /// path is relative to the platform checkout, as for Compose).
+    fn model_provider_config(&self, env: &str) -> Option<PathBuf> {
+        env_value(env, "NABS_MODEL_GATEWAY_CONFIG")
+            .filter(|path| !path.is_empty())
+            .map(|path| self.platform.join(path))
     }
 
     /// The entry point carries no application data and must keep serving the notice.
@@ -934,6 +976,8 @@ impl Stack {
 pub struct UpdateReport {
     pub added_settings: Vec<&'static str>,
     pub administrator_permissions_updated: bool,
+    /// Model settings in which the routes got their neutral names (once).
+    pub renamed_model_routes: Vec<PathBuf>,
     pub changed_images: Vec<String>,
     pub up: UpReport,
 }
@@ -966,6 +1010,14 @@ fn apply_update(stack: &Stack, wait_timeout: u64) -> Result<UpdateReport, StackE
         StackError::MissingPlatformFile("infrastructure/identity/administrator.json"),
     )?;
     let refreshed = generate::refresh(&stack.dir, &stack.install, &administrator)?;
+    // Once: the model routes got neutral names (erp-assistant is now assistant, ...).
+    let env = fs::read_to_string(stack.dir.join("compose.env")).unwrap_or_default();
+    let mut model_files = vec![
+        stack.dir.join("workspace-models.json"),
+        stack.dir.join("mail-analysis.json"),
+    ];
+    model_files.extend(stack.model_provider_config(&env));
+    let renamed_model_routes = generate::rename_routes(&model_files)?;
     let up = start(
         stack,
         &remembered(&previous, &previous.profiles, wait_timeout),
@@ -985,6 +1037,7 @@ fn apply_update(stack: &Stack, wait_timeout: u64) -> Result<UpdateReport, StackE
     Ok(UpdateReport {
         added_settings: refreshed.added,
         administrator_permissions_updated: refreshed.policy_updated,
+        renamed_model_routes,
         changed_images,
         up,
     })

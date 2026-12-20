@@ -1,0 +1,60 @@
+name: Init image
+# Builds deploy/Dockerfile (nabsctl deploy-init and the platform files) and publishes
+# ghcr.io/notbs-org/nabs-init:<commit>, the init service of deploy/compose.yaml for Coolify and
+# Portainer. Pin the printed reference as `nabs-init=` in images.lock and regenerate the
+# deploy file (NABS_WRITE_DEPLOY=1 cargo test -p nabsctl deploy_compose); merging that creates a
+# release. amd64 only, like the other published images.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/init-image.yml
+      - deploy/Dockerfile
+      - deploy/Dockerfile.dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - infrastructure/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: init-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'notbs-org/platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REPOSITORY: ghcr.io/notbs-org/nabs-init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Build and publish unless this commit is already published
+        run: |
+          set -euo pipefail
+          image="$REPOSITORY:$GITHUB_SHA"
+          if ! docker manifest inspect "$image" >/dev/null 2>&1; then
+            DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --pull \
+              --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+              --label org.opencontainers.image.revision="$GITHUB_SHA" \
+              --file deploy/Dockerfile --tag "$image" .
+            docker push "$image"
+          else
+            docker pull --quiet "$image"
+          fi
+          reference=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          # The line for images.lock: the tag names the commit, the digest pins the image.
+          echo "nabs-init=$REPOSITORY:$GITHUB_SHA@${reference#*@}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -361,6 +361,10 @@ pub(crate) const IMAGES: [(&str, Option<StackProfile>, Source); 11] = [
     ),
 ];
 
+/// Images of images.lock that only `deploy/compose.yaml` uses (Coolify, Portainer): optional,
+/// and `nabsctl up` never starts them.
+pub(crate) const DEPLOY_IMAGES: [&str; 1] = ["nabs-init"];
+
 pub(crate) fn variable(name: &str) -> String {
     format!("NABS_IMAGE_{}", name.to_ascii_uppercase().replace('-', "_"))
 }
@@ -386,7 +390,8 @@ fn valid_reference(reference: &str) -> bool {
         })
 }
 
-/// Parse images.lock: every known image exactly once, each pinned by digest or empty.
+/// Parse images.lock: every image of `nabsctl` exactly once and those of `deploy/compose.yaml`
+/// at most once, each pinned by digest or empty.
 pub fn parse_lock(text: &str) -> Result<BTreeMap<&'static str, Option<String>>, StackError> {
     let mut images = BTreeMap::new();
     for (index, line) in text.lines().enumerate() {
@@ -400,9 +405,10 @@ pub fn parse_lock(text: &str) -> Result<BTreeMap<&'static str, Option<String>>, 
             .ok_or(StackError::InvalidLock(index + 1))?;
         let known = IMAGES
             .iter()
-            .find(|(known, _, _)| *known == name.trim())
-            .ok_or(StackError::InvalidLock(index + 1))?
-            .0;
+            .map(|(known, _, _)| *known)
+            .chain(DEPLOY_IMAGES)
+            .find(|known| *known == name.trim())
+            .ok_or(StackError::InvalidLock(index + 1))?;
         let value = value.trim();
         let reference = match value {
             "" => None,
@@ -413,7 +419,7 @@ pub fn parse_lock(text: &str) -> Result<BTreeMap<&'static str, Option<String>>, 
             return Err(invalid);
         }
     }
-    if images.len() != IMAGES.len() {
+    if IMAGES.iter().any(|(name, _, _)| !images.contains_key(name)) {
         return Err(StackError::InvalidLock(text.lines().count() + 1));
     }
     Ok(images)

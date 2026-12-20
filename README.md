@@ -9,6 +9,14 @@ Self-host the open-source ERP [Not Another Business System](https://github.com/n
 [`compose.yaml`](compose.yaml) and the images pinned in [`images.lock`](images.lock).
 Early development: use synthetic data only.
 
+## Install
+
+| Method | For | Guide |
+|---|---|---|
+| `nabsctl` (recommended) | Any Linux host with Docker; one-command backups, guided updates, demo data, operator panel | [Quickstart](#quickstart), [operations](docs/operations.md) |
+| Coolify | You already run Coolify: deploy from this repository | [docs/deploy.md](docs/deploy.md#coolify) |
+| Portainer CE | You already run Portainer: a stack from this repository | [docs/deploy.md](docs/deploy.md#portainer-ce) |
+
 ## Quickstart
 
 On an x86-64 Linux host with the local container daemon and Compose plugin:
@@ -33,13 +41,6 @@ configure a provider as described in [operations](docs/operations.md#ai-provider
 
 See the [installation guide](https://notbs.org/docs/install/) and
 [operations](docs/operations.md) for profiles, demo data, access, updates and recovery.
-
-### Coolify and Portainer
-
-Already running Coolify or Portainer Community Edition? Deploy
-[`deploy/compose.yaml`](deploy/compose.yaml) from this repository at a release tag and set
-`NABS_HOST` and `NABS_ADMIN_PASSWORD`; nothing else is installed on the host. Steps, updates
-and backups: [docs/deploy.md](docs/deploy.md).
 
 ## Develop
 

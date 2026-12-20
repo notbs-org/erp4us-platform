@@ -43,6 +43,39 @@ fn deploy_compose_is_generated_from_compose_and_images_lock() {
     );
 }
 
+/// With its pin in images.lock, nabs-init runs the published image; without one, or with an
+/// empty one, the platform builds it from the repository.
+#[test]
+fn deploy_compose_runs_the_pinned_init_image() {
+    let runtime = runtime();
+    let image = format!(
+        "ghcr.io/notbs-org/nabs-init:{}@sha256:{}",
+        "c".repeat(40),
+        "d".repeat(64)
+    );
+    let unpinned: String = LOCK
+        .lines()
+        .filter(|line| !line.starts_with("nabs-init="))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let init = |lock: &str| {
+        let text = generate(COMPOSE, lock, &platform(), &runtime).unwrap();
+        let document: yaml_serde::Value = yaml_serde::from_str(&text).unwrap();
+        document["services"]["nabs-init"].clone()
+    };
+    let pinned = init(&format!("{unpinned}nabs-init={image}\n"));
+    assert_eq!(pinned["image"].as_str(), Some(image.as_str()));
+    assert!(pinned.get("build").is_none() && pinned.get("pull_policy").is_none());
+    for lock in [unpinned.clone(), format!("{unpinned}nabs-init=\n")] {
+        let built = init(&lock);
+        assert!(built.get("image").is_none());
+        assert_eq!(
+            built["build"]["dockerfile"].as_str(),
+            Some("deploy/Dockerfile")
+        );
+    }
+}
+
 fn deployment() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let parent = tempfile::tempdir().unwrap();
     let root = parent.path().join("deployment");
@@ -246,7 +279,11 @@ fn deploy_compose_needs_no_host_files_and_holds_no_secrets() {
             assert!(declared.contains(source), "{name} mounts {source}");
         }
         if name == "nabs-init" {
-            assert!(service.get("image").is_none());
+            // The pinned init image, or until there is one, a build from this repository.
+            match service.get("image").and_then(|image| image.as_str()) {
+                Some(image) => assert!(lock.remove(image), "nabs-init: {image}"),
+                None => assert!(service.contains_key("build")),
+            }
             continue;
         }
         let image = service["image"].as_str().unwrap();

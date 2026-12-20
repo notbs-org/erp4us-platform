@@ -40,7 +40,7 @@ fn hosts_follow_the_workspace_origin_rule() {
 #[test]
 fn committed_lock_lists_every_image_and_pins_keycloak() {
     let lock = parse_lock(LOCK).unwrap();
-    assert_eq!(lock.len(), IMAGES.len());
+    assert!(IMAGES.iter().all(|(name, _, _)| lock.contains_key(name)));
     assert!(lock["keycloak"].as_deref().is_some_and(valid_reference));
 }
 
@@ -65,6 +65,13 @@ fn lock_rejects_tags_unknown_and_duplicate_images() {
     let tagged = all("").replace("ui=\n", "ui=ghcr.io/notbs-org/x:latest\n");
     assert!(parse_lock(&tagged).is_err());
     assert!(parse_lock("ui=\n").is_err());
+    // The deploy file's own images are optional, once at most.
+    let deploy = all(&format!("nabs-init={pinned}\n"));
+    assert_eq!(
+        parse_lock(&deploy).unwrap()["nabs-init"],
+        Some(pinned.clone())
+    );
+    assert!(parse_lock(&format!("{deploy}nabs-init=\n")).is_err());
 }
 
 #[test]

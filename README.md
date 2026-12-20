@@ -30,6 +30,13 @@ stops the stack and keeps the data.
 See the [installation guide](https://notbs.org/docs/install/) and
 [operations](docs/operations.md) for profiles, demo data, access, updates and recovery.
 
+### Coolify and Portainer
+
+Already running Coolify or Portainer Community Edition? Deploy
+[`deploy/compose.yaml`](deploy/compose.yaml) from this repository at a release tag and set
+`NABS_HOST` and `NABS_ADMIN_PASSWORD`; nothing else is installed on the host. Steps, updates
+and backups: [docs/deploy.md](docs/deploy.md).
+
 ## Develop
 
 ```sh

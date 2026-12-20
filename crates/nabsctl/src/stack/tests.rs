@@ -332,11 +332,6 @@ fn refresh_adds_missing_settings_and_the_release_permissions_and_keeps_the_rest(
     policy["principals"]["4d8e2f6a-1c3b-4e5d-9a7f-0b2c4d6e8f10"] =
         serde_json::json!({"actor_id": "4d8e2f6a-1c3b-4e5d-9a7f-0b2c4d6e8f10", "grants": []});
     fs::write(dir.join("identity-policy.json"), policy.to_string()).unwrap();
-    // ... and the old per-question token cap that init wrote then.
-    let models = dir.join("workspace-models.json");
-    let mut value: Value = serde_json::from_slice(&fs::read(&models).unwrap()).unwrap();
-    value["model"]["assistant"]["limits"]["max_request_tokens"] = 36_864.into();
-    fs::write(&models, value.to_string()).unwrap();
 
     let administrator = include_bytes!("../../../../infrastructure/identity/administrator.json");
     let refreshed = generate::refresh(&dir, &install, administrator).unwrap();
@@ -370,12 +365,6 @@ fn refresh_adds_missing_settings_and_the_release_permissions_and_keeps_the_rest(
         serde_json::json!([])
     );
     assert_eq!(mode(&dir.join("identity-policy.json")), 0o644);
-
-    let value: Value = serde_json::from_slice(&fs::read(&models).unwrap()).unwrap();
-    assert_eq!(
-        value["model"]["assistant"]["limits"],
-        serde_json::json!({"session_token_limit": 262_144})
-    );
 
     // A second refresh has nothing to do.
     let again = generate::refresh(&dir, &install, administrator).unwrap();

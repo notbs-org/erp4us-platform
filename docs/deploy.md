@@ -31,8 +31,8 @@ publishes ports. Ports 80 and 443 stay free for Coolify or another proxy.
 
 Requirements: x86-64 Linux, Docker Engine 24 or newer, 8 GiB RAM, 2 cores, 20 GB disk.
 NABS_HOST must resolve to the host. All business areas run. Measured on a 4-core,
-16 GiB test machine: the first deploy is healthy after about 3.5 minutes, and all
-containers together use about 1.9 GiB of memory after the first sign-in.
+16 GiB test machine: the first deploy is healthy after 2 to 4 minutes, and all
+containers together use about 0.9 GiB of memory after the first sign-in.
 
 ## Coolify
 

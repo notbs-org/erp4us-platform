@@ -71,7 +71,9 @@ class Mock(BaseHTTPRequestHandler):
             model, messages = data["model"], data["messages"]
             if model not in MODELS or not isinstance(messages, list) or not messages:
                 raise ValueError
-            input_tokens = sum(len(str(m.get("content", "")).encode()) for m in messages) + 12
+            # About 2.5 bytes per token, like real tokenizers and the Registry's own estimate.
+            size = sum(len(str(m.get("content", "")).encode()) for m in messages)
+            input_tokens = -(-size * 2 // 5) + 12
             content = json.dumps(reply(messages))
         except (AttributeError, KeyError, TypeError, ValueError):
             self.send(400, {"error": {"message": "Invalid fixture request"}})

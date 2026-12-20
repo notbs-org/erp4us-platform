@@ -24,7 +24,7 @@ use std::{
 use yaml_serde::{Mapping, Value};
 
 use super::{CONFIG_DIR, PLATFORM_DIR, ROOT};
-use crate::stack::{parse_lock, variable};
+use crate::stack::{DEPLOY_IMAGES, parse_lock, variable};
 
 /// Settings of the deploy file that the platform asks for; every other `${...}` of
 /// compose.yaml is either generated (`runtime`) or fixed here.
@@ -311,9 +311,14 @@ pub(crate) fn generate(
     let lock = parse_lock(lock).map_err(|error| error.to_string())?;
     let mut images = BTreeMap::new();
     for (name, reference) in lock {
-        let reference =
-            reference.ok_or_else(|| format!("{name} is not published in images.lock"))?;
-        images.insert(variable(name), reference);
+        match reference {
+            Some(reference) => {
+                images.insert(variable(name), reference);
+            }
+            // Until the init image is pinned, the platform builds it.
+            None if DEPLOY_IMAGES.contains(&name) => {}
+            None => return Err(format!("{name} is not published in images.lock")),
+        }
     }
     let context = Context {
         platform,
@@ -367,11 +372,20 @@ pub(crate) fn generate(
     }
 
     let mut init = Mapping::new();
-    let mut build = Mapping::new();
-    build.insert(string("context"), string(".."));
-    build.insert(string("dockerfile"), string("deploy/Dockerfile"));
-    init.insert(string("build"), Value::Mapping(build));
-    init.insert(string("pull_policy"), string("build"));
+    match context.images.get(&variable("nabs-init")) {
+        // Published by .github/workflows/init-image.yml and pinned in images.lock.
+        Some(image) => {
+            init.insert(string("image"), string(image));
+        }
+        // Not pinned yet: the platform builds it from this repository.
+        None => {
+            let mut build = Mapping::new();
+            build.insert(string("context"), string(".."));
+            build.insert(string("dockerfile"), string("deploy/Dockerfile"));
+            init.insert(string("build"), Value::Mapping(build));
+            init.insert(string("pull_policy"), string("build"));
+        }
+    }
     init.insert(string("restart"), string("no"));
     init.insert(string("read_only"), Value::Bool(true));
     init.insert(string("cap_drop"), strings(&["ALL".to_owned()]));

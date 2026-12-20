@@ -120,7 +120,7 @@ Each model profile in `workspace-models.json` declares the input it accepts as
 `openai.max_input_tokens`; the assistant sizes every prompt from it (about 2.5 bytes per
 token, less the template), so no byte limit is needed. The `assistant` and `reasoning`
 routes take up to 131,072, for example 64,000 for the assistant and 128,000 for reasoning
-when the provider's models allow it; the `fast` and `embedding` routes take up to 32,768.
+when the provider's models allow it; the `fast` route takes up to 32,768.
 `model.assistant.limits` bounds one question. Without a value there, the defaults
 apply: 6 model calls (`max_model_calls`, at most 8), 5 tool calls (`max_tool_calls`, at most
 6), 60 s (`deadline_ms`: 60000, at most 120000), 1,536 output tokens per call

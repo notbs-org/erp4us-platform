@@ -12,6 +12,7 @@
     "documents.mail.send",
     "documents.mailbox.manage",
     "documents.metadata.write",
+    "documents.search.admin",
     "documents.upload",
     "documents.version.read",
     "inventory.instance.change",

@@ -45,6 +45,8 @@ const REALM_SETUP: &str = "infrastructure/identity/setup_realm.py";
 pub enum SeedProfile {
     MachineBuilder,
     SmallShop,
+    /// A small bookshop: books, stationery and a gift card on shelves in one shop.
+    Bookstore,
 }
 
 impl SeedProfile {
@@ -52,6 +54,7 @@ impl SeedProfile {
         match self {
             Self::MachineBuilder => "machine-builder",
             Self::SmallShop => "small-shop",
+            Self::Bookstore => "bookstore",
         }
     }
 }

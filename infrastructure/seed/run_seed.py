@@ -68,6 +68,8 @@ def ok(result, what):
 
 def main():
     config = json.loads(sys.stdin.readline())
+    if config["profile"] not in getattr(seed_master_data, "PROFILES", {config["profile"]: None}):
+        sys.exit(f"demo-data: this release's seed has no profile {config['profile']}; update with nabsctl update")
     admin = ok(call("POST", f"{KEYCLOAK}/realms/master/protocol/openid-connect/token", form={
         "grant_type": "password", "client_id": "admin-cli", "username": "admin",
         "password": os.environ["KEYCLOAK_ADMIN_PASSWORD"]}), "Keycloak sign-in")["access_token"]

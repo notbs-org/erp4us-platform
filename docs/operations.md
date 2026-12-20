@@ -119,8 +119,7 @@ apply: 6 model calls (`max_model_calls`, at most 8), 5 tool calls (`max_tool_cal
 524,288 per session (`session_token_limit`), 2 questions at a time (`max_concurrent`) and
 30 model calls a minute (`model_calls_per_minute`). `max_input_bytes` (2,048–1,048,576) is
 optional and only lowers the prompt size derived from the profile. A value written in the
-file overrides its default; `nabsctl init` writes `max_request_tokens` 36,864 and
-`session_token_limit` 262,144. With a value outside these bounds the assistant stays off
+file overrides its default; `nabsctl init` writes `session_token_limit` 262,144. With a value outside these bounds the assistant stays off
 (invalid limits).
 
 For file-managed company mail, `secrets/mail.json` (or the file named by `NABS_DOCUMENTS_MAIL_FILE` in `compose.env`) lists the companies' mailboxes; keep it outside Git, then run `nabsctl up` with your usual profiles and test each mailbox in Administration. A company has 1 to 20 mailboxes, each with one or more purposes: `sales`, `purchasing`, `invoices_in` (supplier invoices), `invoices_out` (own invoices and reminders), `service` and `general`. Received mail is routed to the people of its purpose; sent mail leaves from the first enabled mailbox with the matching purpose, else from one with `general`, else from the first enabled mailbox. One mailbox may carry every purpose, or the company splits them:

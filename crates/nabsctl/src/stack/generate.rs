@@ -186,6 +186,8 @@ pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Resu
 /// permissions of `administrator` (the release's administrator.json) and name the managed
 /// principals file. Other principals of the identity policy stay as they are; once Registry
 /// has written the managed file, it replaces them.
+const OLD_REQUEST_TOKENS: u64 = 36_864;
+
 pub(super) fn refresh(
     dir: &Path,
     install: &Install,
@@ -214,6 +216,26 @@ pub(super) fn refresh(
     let secrets = dir.join("secrets");
     if !secrets.join(MAIL_FILE).exists() {
         write(&secrets, MAIL_FILE, b"", MOUNTED)?;
+    }
+
+    // Installations from before 2026.12.20 carry the old per-question cap of 36,864 tokens,
+    // too small for the assistant's tool list today; drop it so the service default applies.
+    let models = dir.join("workspace-models.json");
+    if let Ok(text) = fs::read(&models) {
+        let mut value: Value =
+            serde_json::from_slice(&text).map_err(|_| StackError::UnsafeState)?;
+        if let Some(limits) = value
+            .pointer_mut("/model/assistant/limits")
+            .and_then(Value::as_object_mut)
+            .filter(|limits| {
+                limits.get("max_request_tokens") == Some(&Value::from(OLD_REQUEST_TOKENS))
+            })
+        {
+            limits.remove("max_request_tokens");
+            let mut data = serde_json::to_vec_pretty(&value).map_err(|_| StackError::Encode)?;
+            data.push(b'\n');
+            replace(dir, "workspace-models.json", &data, MOUNTED)?;
+        }
     }
 
     let mut administrator: Value =
@@ -524,7 +546,7 @@ fn workspace_models() -> Value {
                 "erp-assistant": profile("erp-assistant", 100_000, 300_000),
                 "erp-reasoning": profile("erp-reasoning", 150_000, 650_000),
             },
-            "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
+            "assistant": {"limits": {"session_token_limit": 262_144}},
             "budget": {
                 "monthly_limit_micro_eur": 20_000_000,
                 "ledger_file": "/var/lib/nabs/model-ledger.json",

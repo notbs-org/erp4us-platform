@@ -3,7 +3,8 @@
 Creates or updates the confidential client `nabs-users` in the `nabs` realm with the
 secret from compose.env and the `kc-admin-api` client scope, gives its service account
 only the realm-management roles that user management needs (view-users, manage-users,
-view-events, and view-clients, manage-clients for the API accesses of other systems), records sign-in events for "last sign-in" and sets the sign-in session times
+view-events, and view-clients, manage-clients for the API accesses of other systems), adds the client scope
+`nabs-api-access` with the NABS audience to the realm's default scopes for new clients, records sign-in events for "last sign-in" and sets the sign-in session times
 (signed out after 2 hours without activity, at the latest after 12 hours). New and existing installations take this same path, and running it
 again changes nothing. Signs in with the bootstrap Keycloak administrator.
 Environment: KEYCLOAK_URL, KEYCLOAK_ADMIN_PASSWORD, USERS_CLIENT_SECRET. Prints no secret.
@@ -29,6 +30,18 @@ REALM = "nabs"
 CLIENT = "nabs-users"
 ROLES = ("view-users", "manage-users", "view-events", "view-clients", "manage-clients")
 ADMIN_API_SCOPE = "kc-admin-api"
+# Every new client gets this scope: it adds the NABS audience to the tokens of the API accesses
+# that Registry creates, since Keycloak refuses protocol mappers from an account that only
+# manages clients.
+API_ACCESS_SCOPE = {
+    "name": "nabs-api-access", "protocol": "openid-connect",
+    "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
+    "protocolMappers": [{
+        "name": "NABS audience", "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {"included.custom.audience": "nabs", "access.token.claim": "true",
+                   "id.token.claim": "false"}}],
+}
 SECRET = os.environ["USERS_CLIENT_SECRET"].strip()
 DEADLINE = time.monotonic() + int(os.environ.get("WAIT_SECONDS", "300"))
 EVENTS_KEPT_SECONDS = 365 * 24 * 60 * 60
@@ -83,6 +96,14 @@ def setup(token):
     defaults = {scope["id"] for scope in call("GET", f"{admin}/clients/{client}/default-client-scopes", token)}
     if admin_api not in defaults:
         call("PUT", f"{admin}/clients/{client}/default-client-scopes/{admin_api}", token)
+
+    access = next((scope["id"] for scope in scopes if scope["name"] == API_ACCESS_SCOPE["name"]), None)
+    if access is None:
+        call("POST", f"{admin}/client-scopes", token, API_ACCESS_SCOPE)
+        access = next(scope["id"] for scope in call("GET", f"{admin}/client-scopes", token)
+                      if scope["name"] == API_ACCESS_SCOPE["name"])
+    if access not in {scope["id"] for scope in call("GET", f"{admin}/default-default-client-scopes", token)}:
+        call("PUT", f"{admin}/default-default-client-scopes/{access}", token)
 
     account = call("GET", f"{admin}/clients/{client}/service-account-user", token)["id"]
     management = call("GET", f"{admin}/clients?clientId=realm-management", token)[0]["id"]

@@ -105,7 +105,7 @@
 			}
 			respond 204
 		}
-		@registry path /v1/workspace/* /v1/admin/workspace-models /v1/admin/workspace-models/* /v1/admin/workspace-model-health /v1/registry/* /v1/admin/permissions /v1/admin/roles /v1/admin/roles/* /v1/admin/users /v1/admin/users/*
+		@registry path /v1/workspace/* /v1/admin/workspace-models /v1/admin/workspace-models/* /v1/admin/workspace-model-health /v1/registry/* /v1/admin/permissions /v1/admin/roles /v1/admin/roles/* /v1/admin/users /v1/admin/users/* /v1/admin/api-accesses /v1/admin/api-accesses/*
 		handle @registry {
 			reverse_proxy registry-peer:8096
 		}

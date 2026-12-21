@@ -260,35 +260,13 @@ for host in (None, "127.0.0.1:8180"):
     for path in ("/admin/realms/nabs/users?briefRepresentation=true&first=0&max=1000", "/admin/realms/nabs/events?type=LOGIN&max=1"):
         status, body = req(path, token=token, host=host)
         print(path.split("?")[0], host, status, body[:300])
-    if os.environ.get("PROBE_CLIENTS"):
-        def post(body):
-            r = urllib.request.Request("http://keycloak:8080/admin/realms/nabs/clients",
-                data=json.dumps(body).encode(), method="POST", headers={
-                    "Authorization": "Bearer " + token, "Content-Type": "application/json",
-                    **({"Host": host} if host else {})})
-            try:
-                with urllib.request.urlopen(r, timeout=10) as resp: return resp.status, resp.headers.get("Location"), b""
-            except urllib.error.HTTPError as e: return e.code, None, e.read()
-        import uuid
-        base = {"clientId": "probe-" + uuid.uuid4().hex[:8], "protocol": "openid-connect",
-                "publicClient": False, "standardFlowEnabled": False}
-        mapper = {"name": "n", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
-                  "config": {"claim.name": "name", "claim.value": "x", "access.token.claim": "true"}}
-        audience = {"name": "a", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-                    "config": {"included.custom.audience": "nabs", "access.token.claim": "true"}}
-        for label, extra in (("plain", {}), ("service account", {"serviceAccountsEnabled": True}),
-                             ("hardcoded claim", {"protocolMappers": [mapper]}),
-                             ("audience", {"protocolMappers": [audience]})):
-            status, location, body = post({**base, **extra, "clientId": "probe-" + uuid.uuid4().hex[:8]})
-            print("create client", label, host, status, body[:200])
 """
 
 
-def diagnose_users_client(stack, clients=False):
+def diagnose_users_client(stack):
     """Temporary: why Registry's Keycloak client is refused (status codes only, no secret)."""
-    probe = ["-e", "PROBE_CLIENTS=1"] if clients else []
     subprocess.run([NABSCTL_FOR_DIAGNOSIS[0], "--root", stack.parent, "--platform-dir", PLATFORM,
-                    "compose", "--", "run", "--rm", "--no-deps", *probe, "identity-setup",
+                    "compose", "--", "run", "--rm", "--no-deps", "identity-setup",
                     "python", "-c", DIAGNOSE_USERS_CLIENT], timeout=120)
     subprocess.run([NABSCTL_FOR_DIAGNOSIS[0], "--root", stack.parent, "--platform-dir", PLATFORM,
                     "compose", "--", "logs", "registry", "keycloak", "--tail", "40"], timeout=120)
@@ -346,7 +324,7 @@ def api_accesses(stack, call, article, effect):
     status, created = call("POST", "/v1/admin/api-accesses",
                            {"name": f"Proxy check {uuid4().hex[:6]}", "roles": ["warehouse"]})
     if status != 201:
-        diagnose_users_client(stack, clients=True)
+        diagnose_users_client(stack)
         raise RuntimeError(f"POST /v1/admin/api-accesses: HTTP {status} {created!r:.300}")
     access = created["api_access"]
 
@@ -361,6 +339,11 @@ def api_accesses(stack, call, article, effect):
     token = client_token(created["client_secret"])
     if not token:
         raise RuntimeError("The API access could not get a token with client credentials")
+    claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
+    audience = claims.get("aud") if isinstance(claims.get("aud"), list) else [claims.get("aud")]
+    if "nabs" not in audience or claims.get("name") != access["name"]:
+        raise RuntimeError(f"API access token lacks the NABS audience or its name: "
+                           f"aud={claims.get('aud')!r} name={claims.get('name')!r}")
     if not eventually(lambda: Api(call.site, token)("GET", f"/v1/articles/{article}")[0] == 200, effect):
         raise RuntimeError("The API access with the warehouse role cannot read articles")
     rotated = call.ok(200, "POST", f"/v1/admin/api-accesses/{access['id']}/secret")

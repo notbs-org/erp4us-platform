@@ -260,13 +260,35 @@ for host in (None, "127.0.0.1:8180"):
     for path in ("/admin/realms/nabs/users?briefRepresentation=true&first=0&max=1000", "/admin/realms/nabs/events?type=LOGIN&max=1"):
         status, body = req(path, token=token, host=host)
         print(path.split("?")[0], host, status, body[:300])
+    if os.environ.get("PROBE_CLIENTS"):
+        def post(body):
+            r = urllib.request.Request("http://keycloak:8080/admin/realms/nabs/clients",
+                data=json.dumps(body).encode(), method="POST", headers={
+                    "Authorization": "Bearer " + token, "Content-Type": "application/json",
+                    **({"Host": host} if host else {})})
+            try:
+                with urllib.request.urlopen(r, timeout=10) as resp: return resp.status, resp.headers.get("Location"), b""
+            except urllib.error.HTTPError as e: return e.code, None, e.read()
+        import uuid
+        base = {"clientId": "probe-" + uuid.uuid4().hex[:8], "protocol": "openid-connect",
+                "publicClient": False, "standardFlowEnabled": False}
+        mapper = {"name": "n", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
+                  "config": {"claim.name": "name", "claim.value": "x", "access.token.claim": "true"}}
+        audience = {"name": "a", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+                    "config": {"included.custom.audience": "nabs", "access.token.claim": "true"}}
+        for label, extra in (("plain", {}), ("service account", {"serviceAccountsEnabled": True}),
+                             ("hardcoded claim", {"protocolMappers": [mapper]}),
+                             ("audience", {"protocolMappers": [audience]})):
+            status, location, body = post({**base, **extra, "clientId": "probe-" + uuid.uuid4().hex[:8]})
+            print("create client", label, host, status, body[:200])
 """
 
 
-def diagnose_users_client(stack):
+def diagnose_users_client(stack, clients=False):
     """Temporary: why Registry's Keycloak client is refused (status codes only, no secret)."""
+    probe = ["-e", "PROBE_CLIENTS=1"] if clients else []
     subprocess.run([NABSCTL_FOR_DIAGNOSIS[0], "--root", stack.parent, "--platform-dir", PLATFORM,
-                    "compose", "--", "run", "--rm", "--no-deps", "identity-setup",
+                    "compose", "--", "run", "--rm", "--no-deps", *probe, "identity-setup",
                     "python", "-c", DIAGNOSE_USERS_CLIENT], timeout=120)
     subprocess.run([NABSCTL_FOR_DIAGNOSIS[0], "--root", stack.parent, "--platform-dir", PLATFORM,
                     "compose", "--", "logs", "registry", "keycloak", "--tail", "40"], timeout=120)
@@ -315,14 +337,17 @@ def users_and_roles(stack, call, article):
     call.ok(204, "DELETE", f"/v1/admin/users/{user}")
     print("(f) Users and roles: added a warehouse user, signed in, changed its roles, "
           "kept the last administrator, removed the user", flush=True)
-    api_accesses(call, article, effect)
+    api_accesses(stack, call, article, effect)
 
 
-def api_accesses(call, article, effect):
+def api_accesses(stack, call, article, effect):
     """API accesses through the proxy: create, sign in with client credentials, rotate, delete."""
     call.ok(200, "GET", "/v1/admin/api-accesses")
-    created = call.ok(201, "POST", "/v1/admin/api-accesses",
-                      {"name": f"Proxy check {uuid4().hex[:6]}", "roles": ["warehouse"]})
+    status, created = call("POST", "/v1/admin/api-accesses",
+                           {"name": f"Proxy check {uuid4().hex[:6]}", "roles": ["warehouse"]})
+    if status != 201:
+        diagnose_users_client(stack, clients=True)
+        raise RuntimeError(f"POST /v1/admin/api-accesses: HTTP {status} {created!r:.300}")
     access = created["api_access"]
 
     def client_token(secret):

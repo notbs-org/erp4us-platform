@@ -187,7 +187,10 @@ pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Resu
     let bytes = super::read_limited(&path, 4096)?.ok_or(StackError::UnsafeState)?;
     let mut config: serde_json::Map<String, Value> =
         serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)?;
-    config.entry("workspacePreferences").or_insert(json!(true));
+    // Notifications and list preferences are always on in this release.
+    for finished in ["workspaceNotifications", "workspacePreferences"] {
+        config.remove(finished);
+    }
     if selection.purchasing() {
         config.entry("workspaceAttention").or_insert(json!(true));
     } else {

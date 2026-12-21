@@ -386,8 +386,8 @@ def prove(nabsctl, stack):
     if status != 200 or json.loads(oidc)["issuer"] != f"https://{HOST}/realms/nabs":
         raise RuntimeError("The Workspace does not offer the Keycloak sign-in")
     config = json.loads(oidc)
-    if config.get("workspacePreferences") is not True or config.get("workspaceAttention"):
-        raise RuntimeError("The core Workspace needs list preferences without purchasing reminders")
+    if set(config) != {"issuer", "clientId", "workspaceOrigin", "workspaceAssistant"}:
+        raise RuntimeError(f"The core Workspace needs sign-in settings without purchasing reminders: {config!r}")
 
     status, _, _ = site.request("GET", "/admin/master/console/")
     if status != 404:

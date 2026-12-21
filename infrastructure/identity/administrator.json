@@ -5,6 +5,7 @@
     "documents.category.manage",
     "documents.directory.read",
     "documents.document.read",
+    "documents.inbox.manage",
     "documents.link.write",
     "documents.mail.configure",
     "documents.mail.process",

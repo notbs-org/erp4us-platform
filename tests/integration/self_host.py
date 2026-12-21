@@ -711,9 +711,9 @@ def check_config(nabsctl, root):
             raise SystemExit(f"Network {name} must be internal by default")
     backend = {"master-data", "registry", "documents", "documents-relay", "delivery-init", "article-relay", "article-receipts",
               "article-replay", "article-config-reader", "registry-ledger", "ui", "sales", "sales-relay", "sales-shipments-init", "sales-shipments",
-              "procurement", "procurement-consumer-init", "procurement-worker", "procurement-relay",
+              "procurement", "procurement-consumer-init", "procurement-relay",
               "procurement-purchase-receipts", "inventory", "inventory-provision", "inventory-consumer-init", "inventory-worker",
-              "inventory-plan-relay", "inventory-purchase-worker", "inventory-purchase-relay",
+              "inventory-purchase-worker", "inventory-purchase-relay",
               "manufacturing", "diagnostics"}
     for name, service in services.items():
         image = service["image"]

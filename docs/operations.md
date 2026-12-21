@@ -317,8 +317,8 @@ failover); one NATS with JetStream carries events.
 | `model-gateway`, `registry-ledger` (+ `model-mock`, the test model) | Model gateway and budget of the assistant | `model` (`model-mock`), chosen by `nabsctl` from `NABS_MODEL_GATEWAY_CONFIG` | — |
 | `ui`, `proxy` | Workspace and TLS proxy | core | — |
 | `sales`, `sales-relay`, `sales-shipments` | Quotations, orders; publishes confirmed orders | `sales` | — |
-| `procurement`, `procurement-worker`, `procurement-relay`, `procurement-purchase-receipts` | Purchase proposals and orders | `purchasing` | — |
-| `inventory`, `inventory-worker`, `inventory-plan-relay`, `inventory-purchase-worker`, `inventory-purchase-relay` | Stock, reservations, receipts, shipments | `inventory` | — |
+| `procurement`, `procurement-relay`, `procurement-purchase-receipts` | Purchase orders, supplier quotes and invoices | `purchasing` | — |
+| `inventory`, `inventory-worker`, `inventory-purchase-worker`, `inventory-purchase-relay` | Stock, reservations, receipts, shipments | `inventory` | — |
 | `manufacturing` | Articles, BOMs, production runs | `manufacturing` | — |
 | `diagnostics` | Health checks and host agent requests | `diagnostics` | — |
 

@@ -29,13 +29,6 @@ x-scope: &scope
   # The installation's company. Relays publish each company's events on its own tenant
   # subject; article-nats.conf allows every tenant.
   NABS_TENANT: &tenant ddcae139-c1e8-47d2-8b48-349cb6f30ce5
-x-warehouse: &warehouse
-  # Only the plan relay reads this. The stock workers leave it out: no install creates this
-  # warehouse, so they book each company's stock in its one active warehouse, the one the
-  # Workspace or `nabsctl demo-data` created.
-  INVENTORY_TENANT_ID: *tenant
-  INVENTORY_ORGANIZATION_ID: &organization 3e793fb5-75a7-45f6-8f66-45a58fcec674
-  INVENTORY_WAREHOUSE_ID: 49e7372b-0b8d-4363-b610-99ce38348825
 x-owner-health: &owner-health
   # Owner images have bash but no HTTP client; NABS_HEALTH is PORT/PATH.
   test:
@@ -121,7 +114,6 @@ services:
       DEV_NATS_SALES_RELAY_PASSWORD: "\"${NATS_SALES_RELAY_PASSWORD:?Run nabsctl init}\""
       DEV_NATS_SALES_INVENTORY_PASSWORD: "\"${NATS_SALES_INVENTORY_PASSWORD:?Run nabsctl init}\""
       DEV_NATS_INVENTORY_PASSWORD: "\"${NATS_INVENTORY_PASSWORD:?Run nabsctl init}\""
-      DEV_NATS_INVENTORY_PLAN_PASSWORD: "\"${NATS_INVENTORY_PLAN_PASSWORD:?Run nabsctl init}\""
       DEV_NATS_INVENTORY_RELAY_PASSWORD: "\"${NATS_INVENTORY_RELAY_PASSWORD:?Run nabsctl init}\""
       DEV_NATS_PROCUREMENT_PASSWORD: "\"${NATS_PROCUREMENT_PASSWORD:?Run nabsctl init}\""
       DEV_NATS_PROCUREMENT_RELAY_PASSWORD: "\"${NATS_PROCUREMENT_RELAY_PASSWORD:?Run nabsctl init}\""
@@ -680,28 +672,11 @@ services:
     profiles: [purchasing]
     image: *procurement
     command: ["provision-consumer"]
-    environment: &procurement-scope
-      PROCUREMENT_TENANT_ID: *tenant
-      PROCUREMENT_ORGANIZATION_ID: *organization
+    environment:
       NATS_URL: nats://nats:4222
       NATS_PASSWORD: ${NATS_ADMIN_PASSWORD}
     depends_on:
       delivery-init:
-        condition: service_completed_successfully
-  procurement-worker:
-    <<: *hardened
-    profiles: [purchasing]
-    image: *procurement
-    command: ["consume"]
-    restart: unless-stopped
-    environment:
-      <<: *procurement-scope
-      PROCUREMENT_MONGO_URI: *procurement-db
-      NATS_PASSWORD: ${NATS_PROCUREMENT_PASSWORD}
-    depends_on:
-      mongo-users:
-        condition: service_completed_successfully
-      procurement-consumer-init:
         condition: service_completed_successfully
   # Publishes issued and cancelled purchase orders so Inventory can receive against them.
   procurement-relay:
@@ -790,22 +765,6 @@ services:
       mongo-users:
         condition: service_completed_successfully
       inventory-consumer-init:
-        condition: service_completed_successfully
-  inventory-plan-relay:
-    <<: *hardened
-    profiles: [inventory]
-    image: *inventory
-    command: ["relay-plans"]
-    restart: unless-stopped
-    environment:
-      <<: *warehouse
-      INVENTORY_MONGO_URI: *inventory-db
-      NATS_URL: nats://nats:4222
-      NATS_PASSWORD: ${NATS_INVENTORY_PLAN_PASSWORD}
-    depends_on:
-      mongo-users:
-        condition: service_completed_successfully
-      delivery-init:
         condition: service_completed_successfully
   # Learns issued purchase orders so goods can be received against them.
   inventory-purchase-worker:

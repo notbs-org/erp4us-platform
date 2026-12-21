@@ -26,7 +26,7 @@ const ADMINISTRATOR: &str = include_str!("../../../../infrastructure/identity/ad
 /// Observer bundle that the local Registry approval names (as in the former local overlay).
 const OBSERVER_BUNDLE: &str = "6fb0e873737e7b680753891a7f805288de5b5bdd78c04d3e57434e6037f017bb";
 /// Owner passwords and broker credentials, all random and only in compose.env.
-const PASSWORDS: [&str; 26] = [
+const PASSWORDS: [&str; 25] = [
     "MONGO_ROOT_PASSWORD",
     "MASTER_DATA_DB_PASSWORD",
     "REGISTRY_DB_PASSWORD",
@@ -45,7 +45,6 @@ const PASSWORDS: [&str; 26] = [
     "NATS_SALES_RELAY_PASSWORD",
     "NATS_SALES_INVENTORY_PASSWORD",
     "NATS_INVENTORY_PASSWORD",
-    "NATS_INVENTORY_PLAN_PASSWORD",
     "NATS_INVENTORY_RELAY_PASSWORD",
     "NATS_PROCUREMENT_PASSWORD",
     "NATS_PROCUREMENT_RELAY_PASSWORD",

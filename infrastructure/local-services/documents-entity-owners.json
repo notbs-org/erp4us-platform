@@ -4,7 +4,6 @@
   "sales-quotation": {"host": "sales", "port": 8092, "path": "/v1/sales/quotations/{id}", "attach_path": "/v1/sales/quotations/{id}/document-attach-check"},
   "sales-order": {"host": "sales", "port": 8092, "path": "/v1/sales/orders/{id}", "attach_path": "/v1/sales/orders/{id}/document-attach-check"},
   "sales-invoice": {"host": "sales", "port": 8092, "path": "/v1/sales/invoices/{id}"},
-  "purchase-order": {"host": "procurement", "port": 8094, "path": "/v1/procurement/purchase-orders/{id}", "attach_path": "/v1/procurement/purchase-orders/{id}/document-attach-check"},
-  "order-purchase-order": {"host": "procurement", "port": 8094, "path": "/v1/procurement/order-purchase-orders/{id}"},
+  "order-purchase-order": {"host": "procurement", "port": 8094, "path": "/v1/procurement/order-purchase-orders/{id}", "attach_path": "/v1/procurement/order-purchase-orders/{id}/document-attach-check"},
   "company-profile": {"host": "master-data", "port": 8080, "path": "/v1/company-profile/{id}", "attach_path": "/v1/company-profile/{id}/document-attach-check"}
 }

@@ -49,7 +49,7 @@ services:
     - --file
     - config-nats-etc-nats/article-nats.conf=platform:infrastructure/compose/article-nats.conf
     - --env
-    - config-nats-opt-nabs=NATS_ADMIN_PASSWORD,NATS_CONFIG_READER_PASSWORD,NATS_DIAGNOSTICS_PASSWORD,NATS_DOCUMENTS_RELAY_PASSWORD,NATS_INVENTORY_PASSWORD,NATS_INVENTORY_PLAN_PASSWORD,NATS_INVENTORY_RELAY_PASSWORD,NATS_PROCUREMENT_PASSWORD,NATS_PROCUREMENT_RELAY_PASSWORD,NATS_RECEIPTS_PASSWORD,NATS_RELAY_PASSWORD,NATS_REPLAY_PASSWORD,NATS_SALES_INVENTORY_PASSWORD,NATS_SALES_RELAY_PASSWORD
+    - config-nats-opt-nabs=NATS_ADMIN_PASSWORD,NATS_CONFIG_READER_PASSWORD,NATS_DIAGNOSTICS_PASSWORD,NATS_DOCUMENTS_RELAY_PASSWORD,NATS_INVENTORY_PASSWORD,NATS_INVENTORY_RELAY_PASSWORD,NATS_PROCUREMENT_PASSWORD,NATS_PROCUREMENT_RELAY_PASSWORD,NATS_RECEIPTS_PASSWORD,NATS_RELAY_PASSWORD,NATS_REPLAY_PASSWORD,NATS_SALES_INVENTORY_PASSWORD,NATS_SALES_RELAY_PASSWORD
     - --file
     - config-object-storage-etc/garage.toml=stack:secrets/garage.toml
     - --file
@@ -179,8 +179,6 @@ services:
     - --env
     - config-procurement-consumer-init-opt-nabs=NATS_ADMIN_PASSWORD
     - --env
-    - config-procurement-worker-opt-nabs=NATS_PROCUREMENT_PASSWORD,PROCUREMENT_DB_PASSWORD
-    - --env
     - config-procurement-relay-opt-nabs=NATS_PROCUREMENT_RELAY_PASSWORD,PROCUREMENT_DB_PASSWORD
     - --env
     - config-procurement-purchase-receipts-opt-nabs=NATS_PROCUREMENT_PASSWORD,PROCUREMENT_DB_PASSWORD
@@ -198,8 +196,6 @@ services:
     - config-inventory-consumer-init-opt-nabs=NATS_ADMIN_PASSWORD
     - --env
     - config-inventory-worker-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PASSWORD
-    - --env
-    - config-inventory-plan-relay-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PLAN_PASSWORD
     - --env
     - config-inventory-purchase-worker-opt-nabs=INVENTORY_DB_PASSWORD,NATS_INVENTORY_PASSWORD
     - --env
@@ -226,7 +222,6 @@ services:
     - config-inventory-consumer-init-opt-nabs:/var/lib/nabs-config/config-inventory-consumer-init-opt-nabs
     - config-inventory-etc-nabs:/var/lib/nabs-config/config-inventory-etc-nabs
     - config-inventory-opt-nabs:/var/lib/nabs-config/config-inventory-opt-nabs
-    - config-inventory-plan-relay-opt-nabs:/var/lib/nabs-config/config-inventory-plan-relay-opt-nabs
     - config-inventory-provision-opt-nabs:/var/lib/nabs-config/config-inventory-provision-opt-nabs
     - config-inventory-purchase-relay-opt-nabs:/var/lib/nabs-config/config-inventory-purchase-relay-opt-nabs
     - config-inventory-purchase-worker-opt-nabs:/var/lib/nabs-config/config-inventory-purchase-worker-opt-nabs
@@ -255,7 +250,6 @@ services:
     - config-procurement-purchase-receipts-opt-nabs:/var/lib/nabs-config/config-procurement-purchase-receipts-opt-nabs
     - config-procurement-relay-opt-nabs:/var/lib/nabs-config/config-procurement-relay-opt-nabs
     - config-procurement-run-nabs:/var/lib/nabs-config/config-procurement-run-nabs
-    - config-procurement-worker-opt-nabs:/var/lib/nabs-config/config-procurement-worker-opt-nabs
     - config-proxy-etc-caddy:/var/lib/nabs-config/config-proxy-etc-caddy
     - config-proxy-etc-nabs-tls:/var/lib/nabs-config/config-proxy-etc-nabs-tls
     - config-proxy-run-maintenance:/var/lib/nabs-config/config-proxy-run-maintenance
@@ -364,12 +358,11 @@ services:
       DEV_NATS_SALES_RELAY_PASSWORD: '"[[NATS_SALES_RELAY_PASSWORD]]"'
       DEV_NATS_SALES_INVENTORY_PASSWORD: '"[[NATS_SALES_INVENTORY_PASSWORD]]"'
       DEV_NATS_INVENTORY_PASSWORD: '"[[NATS_INVENTORY_PASSWORD]]"'
-      DEV_NATS_INVENTORY_PLAN_PASSWORD: '"[[NATS_INVENTORY_PLAN_PASSWORD]]"'
       DEV_NATS_INVENTORY_RELAY_PASSWORD: '"[[NATS_INVENTORY_RELAY_PASSWORD]]"'
       DEV_NATS_PROCUREMENT_PASSWORD: '"[[NATS_PROCUREMENT_PASSWORD]]"'
       DEV_NATS_PROCUREMENT_RELAY_PASSWORD: '"[[NATS_PROCUREMENT_RELAY_PASSWORD]]"'
       DEV_NATS_DOCUMENTS_RELAY_PASSWORD: '"[[NATS_DOCUMENTS_RELAY_PASSWORD]]"'
-      NABS_EXPAND: DEV_NATS_ADMIN_PASSWORD DEV_NATS_CONFIG_READER_PASSWORD DEV_NATS_DIAGNOSTICS_PASSWORD DEV_NATS_DOCUMENTS_RELAY_PASSWORD DEV_NATS_INVENTORY_PASSWORD DEV_NATS_INVENTORY_PLAN_PASSWORD DEV_NATS_INVENTORY_RELAY_PASSWORD DEV_NATS_PROCUREMENT_PASSWORD DEV_NATS_PROCUREMENT_RELAY_PASSWORD DEV_NATS_RECEIPTS_PASSWORD DEV_NATS_RELAY_PASSWORD DEV_NATS_REPLAY_PASSWORD DEV_NATS_SALES_INVENTORY_PASSWORD DEV_NATS_SALES_RELAY_PASSWORD
+      NABS_EXPAND: DEV_NATS_ADMIN_PASSWORD DEV_NATS_CONFIG_READER_PASSWORD DEV_NATS_DIAGNOSTICS_PASSWORD DEV_NATS_DOCUMENTS_RELAY_PASSWORD DEV_NATS_INVENTORY_PASSWORD DEV_NATS_INVENTORY_RELAY_PASSWORD DEV_NATS_PROCUREMENT_PASSWORD DEV_NATS_PROCUREMENT_RELAY_PASSWORD DEV_NATS_RECEIPTS_PASSWORD DEV_NATS_RELAY_PASSWORD DEV_NATS_REPLAY_PASSWORD DEV_NATS_SALES_INVENTORY_PASSWORD DEV_NATS_SALES_RELAY_PASSWORD
     healthcheck:
       test:
       - CMD
@@ -1139,8 +1132,6 @@ services:
     command:
     - provision-consumer
     environment:
-      PROCUREMENT_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
-      PROCUREMENT_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
       NATS_URL: nats://nats:4222
       NATS_PASSWORD: '[[NATS_ADMIN_PASSWORD]]'
       NABS_EXPAND: NATS_PASSWORD
@@ -1155,36 +1146,6 @@ services:
     - config-procurement-consumer-init-opt-nabs:/opt/nabs:ro
     depends_on:
       delivery-init:
-        condition: service_completed_successfully
-      nabs-init:
-        condition: service_completed_successfully
-  procurement-worker:
-    volumes:
-    - config-procurement-worker-opt-nabs:/opt/nabs:ro
-    security_opt:
-    - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-procurement:913ca6b2ed1ed4b6081364f74e4426722ce968f7@sha256:7a40e188a2aabd050f22c4fde9d1b98767602f087809f602dab9c5875e43f572
-    command:
-    - consume
-    restart: unless-stopped
-    environment:
-      NATS_PASSWORD: '[[NATS_PROCUREMENT_PASSWORD]]'
-      PROCUREMENT_MONGO_URI: mongodb://procurement_app:[[PROCUREMENT_DB_PASSWORD]]@mongo:27017/procurement?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
-      PROCUREMENT_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
-      PROCUREMENT_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
-      NATS_URL: nats://nats:4222
-      NABS_EXPAND: NATS_PASSWORD PROCUREMENT_MONGO_URI
-    read_only: true
-    cap_drop:
-    - ALL
-    entrypoint:
-    - /bin/sh
-    - /opt/nabs/run.sh
-    - /usr/local/bin/procurement
-    depends_on:
-      mongo-users:
-        condition: service_completed_successfully
-      procurement-consumer-init:
         condition: service_completed_successfully
       nabs-init:
         condition: service_completed_successfully
@@ -1366,37 +1327,6 @@ services:
         condition: service_completed_successfully
       nabs-init:
         condition: service_completed_successfully
-  inventory-plan-relay:
-    volumes:
-    - config-inventory-plan-relay-opt-nabs:/opt/nabs:ro
-    security_opt:
-    - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:913ca6b2ed1ed4b6081364f74e4426722ce968f7@sha256:88ec3848fecc7caea6f238a86511f5e6ed8cf0a441cac7ec90c9f629aeef92bd
-    command:
-    - relay-plans
-    restart: unless-stopped
-    environment:
-      NATS_PASSWORD: '[[NATS_INVENTORY_PLAN_PASSWORD]]'
-      INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
-      NATS_URL: nats://nats:4222
-      INVENTORY_TENANT_ID: ddcae139-c1e8-47d2-8b48-349cb6f30ce5
-      INVENTORY_ORGANIZATION_ID: 3e793fb5-75a7-45f6-8f66-45a58fcec674
-      INVENTORY_WAREHOUSE_ID: 49e7372b-0b8d-4363-b610-99ce38348825
-      NABS_EXPAND: INVENTORY_MONGO_URI NATS_PASSWORD
-    read_only: true
-    cap_drop:
-    - ALL
-    entrypoint:
-    - /bin/sh
-    - /opt/nabs/run.sh
-    - /usr/local/bin/inventory
-    depends_on:
-      mongo-users:
-        condition: service_completed_successfully
-      delivery-init:
-        condition: service_completed_successfully
-      nabs-init:
-        condition: service_completed_successfully
   inventory-purchase-worker:
     volumes:
     - config-inventory-purchase-worker-opt-nabs:/opt/nabs:ro
@@ -1524,7 +1454,6 @@ volumes:
   config-inventory-consumer-init-opt-nabs: {}
   config-inventory-etc-nabs: {}
   config-inventory-opt-nabs: {}
-  config-inventory-plan-relay-opt-nabs: {}
   config-inventory-provision-opt-nabs: {}
   config-inventory-purchase-relay-opt-nabs: {}
   config-inventory-purchase-worker-opt-nabs: {}
@@ -1553,7 +1482,6 @@ volumes:
   config-procurement-purchase-receipts-opt-nabs: {}
   config-procurement-relay-opt-nabs: {}
   config-procurement-run-nabs: {}
-  config-procurement-worker-opt-nabs: {}
   config-proxy-etc-caddy: {}
   config-proxy-etc-nabs-tls: {}
   config-proxy-run-maintenance: {}

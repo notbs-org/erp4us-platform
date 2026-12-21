@@ -13,6 +13,7 @@
     "documents.mailbox.manage",
     "documents.metadata.write",
     "documents.search.admin",
+    "documents.tag.assign",
     "documents.upload",
     "documents.version.read",
     "inventory.instance.change",
@@ -62,6 +63,7 @@
     "manufacturing.production-run.release",
     "manufacturing.stock-run.complete",
     "manufacturing.stock-run.read",
+    "manufacturing.tag.assign",
     "master-data.article-commercial.write",
     "master-data.article-image.read",
     "master-data.article-image.write",
@@ -92,6 +94,9 @@
     "master-data.partner.roles.assign",
     "master-data.supplier-catalog.import",
     "master-data.supplier-catalog.read",
+    "master-data.tag.assign",
+    "master-data.tag.define",
+    "master-data.tag.read",
     "master-data.unit.read",
     "master-data.unit.register",
     "procurement.approval.budget",
@@ -113,6 +118,7 @@
     "procurement.supplier-invoice.receive",
     "procurement.supplier-quote-draft.read",
     "procurement.supplier-quote-draft.write",
+    "procurement.tag.assign",
     "registry.observer.discover",
     "registry.observer.manage",
     "registry.users.manage",
@@ -133,7 +139,8 @@
     "sales.quotation.draft.write",
     "sales.quotation.issue",
     "sales.quotation.read",
-    "sales.quotation.record-decision"
+    "sales.quotation.record-decision",
+    "sales.tag.assign"
   ],
   "platform_permissions": [
     "platform.database.read",

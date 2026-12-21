@@ -315,6 +315,34 @@ def users_and_roles(stack, call, article):
     call.ok(204, "DELETE", f"/v1/admin/users/{user}")
     print("(f) Users and roles: added a warehouse user, signed in, changed its roles, "
           "kept the last administrator, removed the user", flush=True)
+    api_accesses(call, article, effect)
+
+
+def api_accesses(call, article, effect):
+    """API accesses through the proxy: create, sign in with client credentials, rotate, delete."""
+    call.ok(200, "GET", "/v1/admin/api-accesses")
+    created = call.ok(201, "POST", "/v1/admin/api-accesses",
+                      {"name": f"Proxy check {uuid4().hex[:6]}", "roles": ["warehouse"]})
+    access = created["api_access"]
+
+    def client_token(secret):
+        path = relative(created["token_url"])
+        body = urlencode({"grant_type": "client_credentials", "client_id": access["client_id"],
+                          "client_secret": secret}).encode()
+        status, _, data = call.site.request(
+            "POST", path, body, {"Content-Type": "application/x-www-form-urlencoded"})
+        return json.loads(data)["access_token"] if status == 200 else None
+
+    token = client_token(created["client_secret"])
+    if not token:
+        raise RuntimeError("The API access could not get a token with client credentials")
+    if not eventually(lambda: Api(call.site, token)("GET", f"/v1/articles/{article}")[0] == 200, effect):
+        raise RuntimeError("The API access with the warehouse role cannot read articles")
+    rotated = call.ok(200, "POST", f"/v1/admin/api-accesses/{access['id']}/secret")
+    if client_token(created["client_secret"]) or not client_token(rotated["client_secret"]):
+        raise RuntimeError("Rotating must replace the API access secret at once")
+    call.ok(204, "DELETE", f"/v1/admin/api-accesses/{access['id']}")
+    print("(f) API accesses: created, got a token, read an article, rotated, deleted", flush=True)
 
 
 def command_line(nabsctl, stack):

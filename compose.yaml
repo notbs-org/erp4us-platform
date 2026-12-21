@@ -289,6 +289,8 @@ services:
       <<: *identity-env
       NABS_BIND: 0.0.0.0:8100
       NABS_HEALTH: 8100/health/ready
+      # Link in the assistant mailbox's replies.
+      NABS_DOCUMENTS_PUBLIC_URL: ${NABS_ORIGIN:?Run nabsctl init}
       DOCUMENTS_ENTITY_OWNERS: /etc/nabs/entity-owners.json
       DOCUMENTS_MONGODB_URI: mongodb://documents_app:${DOCUMENTS_DB_PASSWORD}@mongo:27017/documents?replicaSet=nabs&serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
       DOCUMENTS_STORAGE_ENDPOINT: http://object-storage:3900

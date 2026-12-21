@@ -252,14 +252,21 @@ fn workspace_settings_follow_the_profile_and_keep_rollback_sign_in() {
     let original = read(&selection);
     generate::workspace_config(&stack.dir, &selection).unwrap();
     let core = read(&selection);
-    assert_eq!(core["workspacePreferences"], true);
-    assert!(core.get("workspaceAttention").is_none());
+    assert_eq!(
+        core.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "clientId",
+            "issuer",
+            "workspaceAssistant",
+            "workspaceOrigin"
+        ]
+    );
     selection.profiles.push("purchasing".to_owned());
     generate::workspace_config(&stack.dir, &selection).unwrap();
     let purchasing = read(&selection);
     assert_eq!(purchasing["issuer"], original["issuer"]);
     assert_eq!(purchasing["workspaceAttention"], true);
-    assert_eq!(purchasing["workspacePreferences"], true);
+    assert_eq!(purchasing.as_object().unwrap().len(), 5);
     let mut previous = selection.clone();
     previous
         .images

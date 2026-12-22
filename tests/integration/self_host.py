@@ -363,7 +363,7 @@ def own_ai_program(stack, call, token, password):
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     query = urlencode({"client_id": client, "redirect_uri": back, "response_type": "code",
-                       "scope": "nabs-mcp", "state": "s", "code_challenge": challenge,
+                       "scope": "nabs-mcp offline_access", "state": "s", "code_challenge": challenge,
                        "code_challenge_method": "S256", "resource": metadata["resource"]})
     form_headers = {"Content-Type": "application/x-www-form-urlencoded"}
     _, _, page = site.request("GET", f"/realms/nabs/protocol/openid-connect/auth?{query}")
@@ -385,7 +385,9 @@ def own_ai_program(stack, call, token, password):
     program = json.loads(data)["access_token"]
 
     names = {tool["name"] for tool in json.loads(rpc(program, "tools/list")[2])["result"]["tools"]}
-    if "article_search" not in names or "purchase_proposal" in names:
+    inside = {"purchase_proposal", "active_users", "ai_spend", "quotation_calculation",
+              "similar_calculations", "calculation_changes"}
+    if "article_search" not in names or names & inside:
         raise RuntimeError(f"Unexpected MCP tools: {sorted(names)}")
     result = json.loads(rpc(program, "tools/call", {"name": "article_search", "arguments": {}})[2])
     if not result["result"]["structuredContent"]["data"]["total"]:

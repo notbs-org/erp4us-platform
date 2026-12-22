@@ -485,6 +485,9 @@ fn realm(install: &Install, origin: &str, password: &str) -> Value {
             "lastName": "Administrator",
             "email": format!("admin@{}", install.host),
             "emailVerified": true,
+            // An import does not add the default roles; without them Keycloak refuses the
+            // person's programs a lasting connection (offline_access).
+            "realmRoles": [format!("default-roles-{REALM}")],
             // The first password works once; Keycloak asks for a new one at first login. A realm
             // import does not turn `temporary` into the required action, so name it.
             "credentials": [{"type": "password", "value": password, "temporary": true}],

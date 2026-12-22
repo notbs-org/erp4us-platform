@@ -7,7 +7,7 @@ view-events, and view-clients, manage-clients for the API accesses of other syst
 `nabs-api-access` with the NABS audience to the realm's default scopes for new clients, adds what people's own
 AI programs (MCP) need: the client scope `nabs-mcp`, whose tokens are valid only at
 NABS_ORIGIN/mcp, and the client `nabs-mcp`, with which Registry exchanges such a token for one
-the owners accept; records sign-in events for "last sign-in" and sets the sign-in session times
+the owners accept, and the default roles the first administrator needs for it; records sign-in events for "last sign-in" and sets the sign-in session times
 (signed out after 2 hours without activity, at the latest after 12 hours) and shows the
 sign-in pages in the browser's language (German or English). New and existing installations take this same path, and running it
 again changes nothing. Signs in with the bootstrap Keycloak administrator.
@@ -50,6 +50,7 @@ API_ACCESS_SCOPE = {
 # Registry registers people's AI programs as public clients with this scope and without the API
 # access scope above: their tokens open the read-only MCP endpoint and nothing else.
 MCP = "nabs-mcp"
+DEFAULT_ROLES = f"default-roles-{REALM}"
 SECRET = os.environ["USERS_CLIENT_SECRET"].strip()
 DEADLINE = time.monotonic() + int(os.environ.get("WAIT_SECONDS", "300"))
 EVENTS_KEPT_SECONDS = 365 * 24 * 60 * 60
@@ -132,6 +133,15 @@ def setup_mcp(token, scopes):
             call("PUT", f"{models}/{held['id']}", token, {**held, "config": mapper["config"]})
 
 
+def give_default_roles(token):
+    """Realms imported by an earlier release left the first administrator without them."""
+    admin = f"/admin/realms/{REALM}"
+    for user in call("GET", f"{admin}/users?exact=true&username=admin", token):
+        mapped = f"{admin}/users/{user['id']}/role-mappings/realm"
+        if all(role["name"] != DEFAULT_ROLES for role in call("GET", mapped, token)):
+            call("POST", mapped, token, [call("GET", f"{admin}/roles/{DEFAULT_ROLES}", token)])
+
+
 def setup(token):
     admin = f"/admin/realms/{REALM}"
     wanted = {"clientId": CLIENT, "name": "Not Another Business System user management",
@@ -165,6 +175,7 @@ def setup(token):
         call("PUT", f"{admin}/default-default-client-scopes/{access}", token)
 
     setup_mcp(token, scopes)
+    give_default_roles(token)
 
     account = call("GET", f"{admin}/clients/{client}/service-account-user", token)["id"]
     management = call("GET", f"{admin}/clients?clientId=realm-management", token)[0]["id"]

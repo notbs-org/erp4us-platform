@@ -16,7 +16,7 @@
 
 services:
   nabs-init:
-    image: ghcr.io/notbs-org/nabs-init:a0cd51eb7349e015ae5fde6c2d3afdaa22317c74@sha256:dfb714e4e1d310f2c9ec4f6ca3dbaaf8577555d35f3864f84a4f83c2a55d699a
+    image: ghcr.io/notbs-org/nabs-init:71af0fd5e26c4a51059da3e8ce2be1a22be2dce2@sha256:d73df6d6f102116531a5aa8513034f83545bf2a198b4fd6f0f7e8616e09e1952
     restart: "no"
     read_only: true
     cap_drop:

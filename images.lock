@@ -19,4 +19,4 @@ ui=ghcr.io/notbs-org/workspace-ui:f4524b61aebb1c2e7e705b9077fdf2211ee89c8b@sha25
 # Keycloak 26.8.2 with the reviewed Guava patch, built by .github/workflows/preview-identity-image.yml.
 keycloak=ghcr.io/notbs-org/preview-keycloak:src-c5c063b781caa933@sha256:341249183013f4d163b63526afdee3e9e569352b3aa7ceafa18e6f171308ec5e
 # Init service of deploy/compose.yaml (Coolify, Portainer), built by .github/workflows/init-image.yml
-nabs-init=ghcr.io/notbs-org/nabs-init:a0cd51eb7349e015ae5fde6c2d3afdaa22317c74@sha256:dfb714e4e1d310f2c9ec4f6ca3dbaaf8577555d35f3864f84a4f83c2a55d699a
+nabs-init=ghcr.io/notbs-org/nabs-init:71af0fd5e26c4a51059da3e8ce2be1a22be2dce2@sha256:d73df6d6f102116531a5aa8513034f83545bf2a198b4fd6f0f7e8616e09e1952

@@ -18,7 +18,8 @@ SOURCES = {
 }
 CHANGELOG = re.compile(r"^\s*Changelog:\s*(\S.{0,299}?)\s*$", re.MULTILINE)
 SERVICE = re.compile(r"^services/([a-z0-9-]+)/")
-MERGE = re.compile(r"^Merge pull request #(\d+) ")
+# A squash merge ends its first line with the number of the pull request.
+MERGE = re.compile(r"^(?:Merge pull request #(\d+) |[^\n]*\(#(\d+)\)(?:\n|$))")
 
 
 def api(path):
@@ -56,7 +57,7 @@ def changes(repo, old, new):
         match = MERGE.match(entry["commit"]["message"])
         if not match:
             continue
-        number = match.group(1)
+        number = match.group(1) or match.group(2)
         body = api(f"repos/{ORG}/{repo}/pulls/{number}").get("body") or ""
         for text in CHANGELOG.findall(body):
             text = " ".join(text.split())

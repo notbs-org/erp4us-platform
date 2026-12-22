@@ -85,6 +85,14 @@ enum Command {
         #[arg(long, default_value_t = 600)]
         wait_timeout: u64,
     },
+    /// Issue new certificates for the site and the model gateway under a new local CA and
+    /// restart the stack with them. Browsers must trust the new CA. A site certificate of
+    /// your own stays.
+    RenewCertificates {
+        /// Seconds to wait for health after starting the containers.
+        #[arg(long, default_value_t = 600)]
+        wait_timeout: u64,
+    },
     /// Pause or resume access to the installation.
     Maintenance {
         #[command(subcommand)]
@@ -365,12 +373,13 @@ fn run(
                 &result,
                 format_args!(
                     "Not Another Business System is running at {}\nSign in as {}; the first-login password is in {} \
-                     (Keycloak asks you to replace it).\nTo avoid browser warnings, trust {}.\n{}{}",
+                     (Keycloak asks you to replace it).\nTo avoid browser warnings, trust {}.\n{}{}{}",
                     result.url,
                     result.admin_user,
                     result.admin_password_file.display(),
                     result.ca_certificate.display(),
                     assistant_off(result.assistant_switched_off),
+                    expiring_certificates(&result.expiring_certificates),
                     endpoints(&result.admin_endpoints),
                 ),
             )
@@ -411,7 +420,8 @@ fn run(
                 output,
                 &result,
                 format_args!(
-                    "Release: {}\nURL: {}\nProfiles: {}\nDiffer from the release: {}{}",
+                    "{}Release: {}\nURL: {}\nProfiles: {}\nDiffer from the release: {}{}",
+                    expiring_certificates(&result.expiring_certificates),
                     release_text(result.release.as_deref(), result.development_build),
                     result.url,
                     list(result.profiles.iter()),
@@ -426,7 +436,7 @@ fn run(
                 output,
                 &result,
                 format_args!(
-                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\n{}{}Changed images: {}\n{}",
+                    "Not Another Business System is updated to release {} and running at {}\nNew settings: {}\nAdministrator permissions {}\n{}{}{}Changed images: {}\n{}",
                     release_text(result.up.release.as_deref(), !result.up.built.is_empty()),
                     result.up.url,
                     list(result.added_settings.iter()),
@@ -437,8 +447,33 @@ fn run(
                     },
                     renamed_routes(&result.renamed_model_routes),
                     assistant_off(result.up.assistant_switched_off),
+                    expiring_certificates(&result.up.expiring_certificates),
                     list(result.changed_images.iter()),
                     endpoints(&result.up.admin_endpoints),
+                ),
+            )
+        }
+        Command::RenewCertificates { wait_timeout } => {
+            let result = stack::renew_certificates(root, platform, wait_timeout)?;
+            write_result(
+                output,
+                &result,
+                format_args!(
+                    "Certificates renewed{}.\n{}",
+                    if result.restarted {
+                        " and the stack restarted with them"
+                    } else {
+                        "; the next nabsctl up uses them"
+                    },
+                    if result.own_site_certificate {
+                        "The site keeps your own certificate; only the model gateway has a new one."
+                            .to_owned()
+                    } else {
+                        format!(
+                            "Trust the new {} wherever the old one was trusted.",
+                            result.ca_certificate.display()
+                        )
+                    },
                 ),
             )
         }
@@ -886,6 +921,30 @@ fn assistant_off(switched_off: bool) -> &'static str {
     } else {
         ""
     }
+}
+
+/// One line per certificate to renew soon, or nothing.
+fn expiring_certificates(certificates: &[stack::ExpiringCertificate]) -> String {
+    certificates
+        .iter()
+        .map(|certificate| {
+            format!(
+                "WARNING: the {} certificate {} on {}; {}\n",
+                certificate.name,
+                if certificate.expired {
+                    "expired"
+                } else {
+                    "expires"
+                },
+                certificate.expires_on,
+                if certificate.own {
+                    "replace it (see docs/operations.md)"
+                } else {
+                    "run nabsctl renew-certificates"
+                },
+            )
+        })
+        .collect()
 }
 
 fn renamed_routes(files: &[std::path::PathBuf]) -> String {

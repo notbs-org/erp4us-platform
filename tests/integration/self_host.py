@@ -30,6 +30,8 @@ Usage:
         (e) before (d): with the diagnostics profile and `nabsctl agent`, list the service
             releases, restart Master Data and let an update to a broken image roll back,
             all through the admin API.
+        (i) before (d): `nabsctl renew-certificates` replaces the local CA; the proxy serves the
+            new certificate and the old CA no longer verifies it.
         (g) after (d), on the disposable deployment with Sales, Purchasing and Inventory:
             `demo-data` refuses the company with data, `reset` refuses a wrong host name
             and `reset --yes` empties it; `demo-data --users` loads the seed with stock and
@@ -657,6 +659,26 @@ def restored(nabsctl, root, proof):
         subprocess.run([*again, "down", "--volumes"], timeout=600)
 
 
+def renewed(nabsctl, root):
+    """New certificates under a new CA: the proxy serves them after the restart."""
+    ca = root / "stack/tls/ca.pem"
+    old = root.parent / "old-ca.pem"
+    shutil.copyfile(ca, old)
+    base = [nabsctl, "--root", root, "--platform-dir", PLATFORM, "--output", "json"]
+    report = json.loads(subprocess.check_output([*base, "renew-certificates"], timeout=1800))
+    if report["own_site_certificate"] or not report["restarted"]:
+        raise RuntimeError(f"Unexpected renew-certificates result: {report}")
+    status, _, _ = Site(ca).request("GET", "/")
+    if status != 200:
+        raise RuntimeError(f"The Workspace under the new certificate: HTTP {status}")
+    try:
+        Site(old).request("GET", "/")
+    except ssl.SSLCertVerificationError:
+        print("(i) renew-certificates replaced the local CA; the proxy serves the new certificate", flush=True)
+    else:
+        raise RuntimeError("The proxy still serves a certificate of the old CA")
+
+
 def demo(nabsctl, root):
     """Demo data, a user from an operator file and one reset (the deployment is disposable)."""
     base = [nabsctl, "--root", root, "--platform-dir", PLATFORM, "--output", "json"]
@@ -886,6 +908,7 @@ def main():
             print(f"nabsctl up finished in {monotonic() - started:.0f} s", flush=True)
             proof = prove(nabsctl, root / "stack")
             panel(nabsctl, root, proof)
+            renewed(nabsctl, root)
             restored(nabsctl, root, proof)
             demo(nabsctl, root)
         except (KeyError, RuntimeError, ValueError, OSError, subprocess.CalledProcessError,

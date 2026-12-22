@@ -14,9 +14,11 @@ use rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, DistinguishedName, DnType,
     ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SerialNumber,
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
+use x509_parser::pem::{Pem, parse_x509_pem};
 
 use super::{
     AUDIENCE, CLIENT, GATEWAY_HOST, Install, ORGANIZATION, REALM, StackError, TENANT, origin,
@@ -319,7 +321,7 @@ pub(super) fn populate(
     // Empty: mail is off until an operator lists the company mailboxes here.
     write(&secrets, MAIL_FILE, b"", MOUNTED)?;
     keys(dir)?;
-    certificates(&secrets, &tls, &install.host)?;
+    certificates(dir, &install.host, true)?;
 
     let password = match admin_password {
         Some(password) => password.to_owned(),
@@ -403,38 +405,96 @@ fn server(
     Ok((certificate.pem(), key.serialize_pem()))
 }
 
+/// How the subject of every generated CA starts.
+const LOCAL_CA: &str = "NABS local CA";
+
 /// A local CA for the site and the model gateway. Its key is never stored: renewing a
-/// certificate means a new CA, which keeps a stolen backup from minting new ones.
-fn certificates(secrets: &Path, tls: &Path, host: &str) -> Result<(), StackError> {
+/// certificate means a new CA, which keeps a stolen backup from minting new ones. Without
+/// `site`, the site keeps the certificate it has.
+fn certificates(dir: &Path, host: &str, site: bool) -> Result<(), StackError> {
+    let (secrets, tls) = (&dir.join("secrets"), &dir.join("tls"));
     let mut params = CertificateParams::default();
     let mut name = DistinguishedName::new();
-    name.push(DnType::CommonName, format!("NABS local CA for {host}"));
+    name.push(DnType::CommonName, format!("{LOCAL_CA} for {host}"));
     params.distinguished_name = name;
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     validity(&mut params, 3650)?;
     let key = KeyPair::generate().map_err(|_| StackError::Certificate)?;
     let ca = CertifiedIssuer::self_signed(params, key).map_err(|_| StackError::Certificate)?;
-    write(tls, "ca.pem", ca.pem().as_bytes(), MOUNTED)?;
-    write(tls, "ca.der", ca.der(), MOUNTED)?;
-
-    let (site, site_key) = server(vec![host.to_owned()], &ca)?;
-    write(
-        tls,
-        "site.pem",
-        format!("{site}{}", ca.pem()).as_bytes(),
-        MOUNTED,
-    )?;
-    write(secrets, "site.key", site_key.as_bytes(), MOUNTED)?;
+    if site {
+        let (site, site_key) = server(vec![host.to_owned()], &ca)?;
+        let chain = format!("{site}{}", ca.pem());
+        replace(tls, "site.pem", chain.as_bytes(), MOUNTED)?;
+        replace(secrets, "site.key", site_key.as_bytes(), MOUNTED)?;
+    }
     let (gateway, gateway_key) =
         server(vec![GATEWAY_HOST.to_owned(), "127.0.0.1".to_owned()], &ca)?;
-    write(tls, "model-gateway.pem", gateway.as_bytes(), MOUNTED)?;
-    write(
+    replace(tls, "model-gateway.pem", gateway.as_bytes(), MOUNTED)?;
+    replace(
         secrets,
         "model-gateway-tls.key",
         gateway_key.as_bytes(),
         MOUNTED,
-    )
+    )?;
+    replace(tls, "ca.der", ca.der(), MOUNTED)?;
+    replace(tls, "ca.pem", ca.pem().as_bytes(), MOUNTED)
+}
+
+/// Whether the operator put another certificate in place of the generated one, whose chain
+/// ends with a local CA. The CA's name tells, not `ca.pem`: an interrupted renewal leaves
+/// the two different, and running it again must repair that.
+fn own_site(dir: &Path) -> Result<bool, StackError> {
+    let chain = fs::read(dir.join("tls/site.pem"))?;
+    Ok(!Pem::iter_from_buffer(&chain).flatten().any(|pem| {
+        pem.parse_x509().is_ok_and(|certificate| {
+            certificate
+                .subject()
+                .iter_common_name()
+                .any(|name| name.as_str().is_ok_and(|name| name.starts_with(LOCAL_CA)))
+        })
+    }))
+}
+
+/// Issue new certificates under a new local CA. Returns whether the site keeps the
+/// operator's own certificate.
+pub(super) fn renew(dir: &Path, host: &str) -> Result<bool, StackError> {
+    let own = own_site(dir)?;
+    certificates(dir, host, !own)?;
+    Ok(own)
+}
+
+/// Warn this long before a certificate expires.
+const RENEWAL_NOTICE: Duration = Duration::days(30);
+
+/// A certificate of the stack that expires within 30 days or has expired.
+#[derive(Debug, Serialize)]
+pub struct ExpiringCertificate {
+    pub name: &'static str,
+    /// The day (UTC) it expires, `YYYY-MM-DD`.
+    pub expires_on: String,
+    pub expired: bool,
+    /// The operator's own certificate, which `nabsctl renew-certificates` leaves alone.
+    pub own: bool,
+}
+
+/// The certificates to renew soon. An unreadable one is left to the service that uses it,
+/// which names the problem when it starts.
+pub(super) fn expiring(dir: &Path, now: OffsetDateTime) -> Vec<ExpiringCertificate> {
+    [("site", "site.pem"), ("model gateway", "model-gateway.pem")]
+        .into_iter()
+        .filter_map(|(name, file)| {
+            let data = fs::read(dir.join("tls").join(file)).ok()?;
+            let (_, pem) = parse_x509_pem(&data).ok()?;
+            let end = pem.parse_x509().ok()?.validity().not_after.to_datetime();
+            (end - now <= RENEWAL_NOTICE).then(|| ExpiringCertificate {
+                name,
+                expires_on: end.date().to_string(),
+                expired: end <= now,
+                own: name == "site" && own_site(dir).unwrap_or(false),
+            })
+        })
+        .collect()
 }
 
 fn realm(install: &Install, origin: &str, password: &str) -> Value {

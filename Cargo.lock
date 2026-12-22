@@ -453,6 +453,7 @@ dependencies = [
  "thiserror",
  "time",
  "uuid",
+ "x509-parser",
  "yaml_serde",
 ]
 

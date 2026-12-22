@@ -231,6 +231,54 @@ fn init_writes_a_private_complete_stack_once() {
 }
 
 #[test]
+fn certificates_are_reported_30_days_before_they_expire_and_renewed_under_a_new_ca() {
+    let (_parent, root) = root();
+    init(&root, &InitOptions::default()).unwrap();
+    let dir = root.join(STATE);
+    let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
+    let now = OffsetDateTime::now_utc();
+    let names = |days: i64| -> Vec<(&str, bool)> {
+        generate::expiring(&dir, now + time::Duration::days(days))
+            .iter()
+            .map(|certificate| (certificate.name, certificate.expired))
+            .collect()
+    };
+    assert!(names(794).is_empty());
+    assert_eq!(names(796), [("site", false), ("model gateway", false)]);
+    assert_eq!(names(826), [("site", true), ("model gateway", true)]);
+
+    let files = [
+        "tls/ca.pem",
+        "tls/site.pem",
+        "tls/model-gateway.pem",
+        "secrets/site.key",
+        "secrets/model-gateway-tls.key",
+    ];
+    let before = files.map(read);
+    assert!(!generate::renew(&dir, "nabs.localhost").unwrap());
+    for (name, old) in files.iter().zip(&before) {
+        assert_ne!(read(name), *old, "{name}");
+        assert_eq!(mode(&dir.join(name)), 0o644, "{name}");
+    }
+    assert!(read("tls/site.pem").ends_with(&read("tls/ca.pem")));
+
+    // A renewal that stopped halfway is not taken for the operator's own certificate.
+    fs::write(dir.join("tls/ca.pem"), &before[0]).unwrap();
+    assert!(!generate::renew(&dir, "nabs.localhost").unwrap());
+    assert!(read("tls/site.pem").ends_with(&read("tls/ca.pem")));
+
+    // The operator's own site certificate stays; the gateway's is still renewed.
+    let own = rcgen::generate_simple_self_signed(["nabs.localhost".to_owned()]).unwrap();
+    fs::write(dir.join("tls/site.pem"), own.cert.pem()).unwrap();
+    let key = read("secrets/site.key");
+    let gateway = read("tls/model-gateway.pem");
+    assert!(generate::renew(&dir, "nabs.localhost").unwrap());
+    assert_eq!(read("tls/site.pem"), own.cert.pem());
+    assert_eq!(read("secrets/site.key"), key);
+    assert_ne!(read("tls/model-gateway.pem"), gateway);
+}
+
+#[test]
 fn workspace_settings_follow_the_profile_and_keep_rollback_sign_in() {
     use crate::config::{Channel, Profile};
     let (_parent, root) = root();

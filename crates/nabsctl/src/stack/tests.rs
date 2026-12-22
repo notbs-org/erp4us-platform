@@ -150,6 +150,18 @@ fn init_writes_a_private_complete_stack_once() {
     // A provider brings the model settings; edits stay.
     assert!(!generate::model_settings(&dir, install.company, true).unwrap());
     assert_eq!(models()["model"]["routes"]["assistant"], "assistant");
+    // The defaults of an early file grow; an edited value stays.
+    let current = models();
+    let mut early = current.clone();
+    early["model"]["calls_per_minute"] = Value::from(12);
+    early["model"]["assistant"] = serde_json::json!(
+        {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}});
+    for profile in ["assistant", "reasoning"] {
+        early["model"]["profiles"][profile]["openai"]["max_input_tokens"] = Value::from(8192);
+    }
+    fs::write(dir.join("workspace-models.json"), early.to_string()).unwrap();
+    assert!(!generate::model_settings(&dir, install.company, true).unwrap());
+    assert_eq!(models(), current);
     let mut edited = models();
     edited["model"]["calls_per_minute"] = Value::from(3);
     fs::write(dir.join("workspace-models.json"), edited.to_string()).unwrap();

@@ -15,6 +15,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::config::{DeploymentConfig, private};
@@ -27,6 +28,7 @@ pub mod maintenance;
 
 pub use access::AccessCommand;
 pub use demo::{Applied, DemoReport, demo_data};
+pub use generate::ExpiringCertificate;
 
 /// The installation's company scope; the NATS subjects carry the same tenant.
 pub const TENANT: &str = "ddcae139-c1e8-47d2-8b48-349cb6f30ce5";
@@ -481,6 +483,8 @@ pub struct UpReport {
     pub admin_user: &'static str,
     pub admin_password_file: PathBuf,
     pub ca_certificate: PathBuf,
+    /// Certificates to renew soon.
+    pub expiring_certificates: Vec<ExpiringCertificate>,
     /// Administration endpoints outside the Workspace and where they are reachable.
     pub admin_endpoints: Vec<AdminEndpoint>,
     /// This start removed the assistant's model settings: no model provider is configured, so
@@ -716,6 +720,9 @@ impl Stack {
                 proxy.update(bytes);
             }
         }
+        if let Ok(bytes) = fs::read(self.dir.join("tls/site.pem")) {
+            proxy.update(bytes);
+        }
         let mut command = Command::new("docker");
         for (name, _) in std::env::vars_os() {
             if name.to_string_lossy().starts_with("COMPOSE_") {
@@ -806,6 +813,23 @@ impl Stack {
         env_value(env, "NABS_MODEL_GATEWAY_CONFIG")
             .filter(|path| !path.is_empty())
             .map(|path| self.platform.join(path))
+    }
+
+    /// Whether the stack has containers, running or stopped.
+    fn has_containers(&self, selection: &Selection) -> Result<bool, StackError> {
+        let output = self
+            .compose(selection)
+            .args(["ps", "--all", "--quiet"])
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::NotFound => StackError::DockerMissing,
+                kind => StackError::Io(kind),
+            })?;
+        if !output.status.success() {
+            return Err(StackError::Compose("ps"));
+        }
+        Ok(!output.stdout.trim_ascii().is_empty())
     }
 
     /// The entry point carries no application data and must keep serving the notice.
@@ -1008,6 +1032,7 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
         admin_user: "admin",
         admin_password_file: stack.dir.join("admin-password"),
         ca_certificate: stack.dir.join("tls/ca.pem"),
+        expiring_certificates: generate::expiring(&stack.dir, OffsetDateTime::now_utc()),
         admin_endpoints: stack.install.admin_endpoints(options.expose_keycloak_admin),
         assistant_switched_off,
     })
@@ -1126,6 +1151,45 @@ fn apply_update(stack: &Stack, wait_timeout: u64) -> Result<UpdateReport, StackE
     })
 }
 
+/// What `renew-certificates` changed.
+#[derive(Serialize)]
+pub struct RenewReport {
+    /// The new local CA; browsers that trusted the old one must trust it.
+    pub ca_certificate: PathBuf,
+    /// The site has the operator's own certificate, which stays.
+    pub own_site_certificate: bool,
+    /// The containers were recreated with the new certificates; without containers the next
+    /// `up` uses them.
+    pub restarted: bool,
+}
+
+/// Issue new certificates for the site and the model gateway under a new local CA and
+/// recreate the existing containers, which read them only when they start.
+pub fn renew_certificates(
+    root: &Path,
+    platform: &Path,
+    wait_timeout: u64,
+) -> Result<RenewReport, StackError> {
+    let stack = Stack::open(root, platform)?;
+    let selection = stack.selection()?;
+    let containers = stack.has_containers(&selection)?;
+    let hold = maintenance::Update::begin(&stack, format!("uid:{}", operator_uid()))?;
+    let result = generate::renew(&stack.dir, &stack.install.host).and_then(|own| {
+        if containers {
+            stack.start_selected(&selection, wait_timeout, true)?;
+        }
+        Ok(RenewReport {
+            ca_certificate: stack.dir.join("tls/ca.pem"),
+            own_site_certificate: own,
+            restarted: containers,
+        })
+    });
+    hold.finish(result.as_ref().err().map(
+        |_| "Certificate renewal failed. Check the installation. / Zertifikatserneuerung fehlgeschlagen. Installation prüfen.",
+    ))?;
+    result
+}
+
 /// The images that run another reference than their release names: services updated or
 /// rolled back on their own from the admin panel. Empty when the release is unknown.
 pub(crate) fn deviations(platform: &Path, selection: &Selection) -> Vec<&'static str> {
@@ -1164,6 +1228,8 @@ pub struct StatusReport {
     pub development_build: bool,
     /// Images updated or rolled back on their own, so they differ from the release.
     pub differs_from_release: Vec<&'static str>,
+    /// Certificates to renew soon.
+    pub expiring_certificates: Vec<ExpiringCertificate>,
 }
 
 /// The release the installation runs, read without touching the stack or the network.
@@ -1175,6 +1241,7 @@ pub fn status(root: &Path, platform: &Path) -> Result<StatusReport, StackError> 
         url: origin(&stack.install.host, stack.install.port),
         checkout_release: checkout.filter(|name| Some(name) != selection.release.as_ref()),
         differs_from_release: deviations(&stack.platform, &selection),
+        expiring_certificates: generate::expiring(&stack.dir, OffsetDateTime::now_utc()),
         release: selection.release,
         profiles: selection.profiles,
         development_build: selection.build,

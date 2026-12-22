@@ -30,15 +30,15 @@ the platform directory. `init` writes everything into `.nabs/` (git-ignored,
 | `compose.env` (`0600`) | Host, port, listen address and every database, NATS, Keycloak and S3 secret |
 | `admin-password` (`0600`) | First-login password of the Keycloak user `admin` (temporary) |
 | `secrets/` | Garage, model gateway and TLS keys, the mail and e-invoice hand-off keys, the Keycloak realm with `admin` |
-| `tls/ca.pem` | Local CA of the site and gateway certificates; its key is not kept |
+| `tls/ca.pem` | Local CA of the site and gateway certificates; its key is not kept (see [Certificates](#certificates)) |
 | `identity-policy.json` | Issuer, the first administrator `admin` (company `ddcae139…`) and `principals_file`, where Registry keeps everyone's roles |
 | `workspace-models.json`, `mail-analysis.json`, `embedding.json`, `approval.json`, `demo-oidc.json` | Assistant, mail analysis, search embeddings, observer and Workspace sign-in settings |
 
 Files mounted into containers are `0644` inside the private directory because the
 containers run as other users. `.nabs/` is the only copy of the secrets, so back it
 up together with the volumes (see [Update, backup and restore](#update-backup-and-restore)). `init --host nabs.example.com [--port 443] [--listen 0.0.0.0]` sets the
-public name; the certificate comes from the local CA, so import `tls/ca.pem` in browsers
-or put a trusted TLS proxy in front. Running `init` again keeps the existing settings. Choose a new directory for
+public name; the certificate comes from the local CA, so import `tls/ca.pem` in browsers,
+use [your own certificate](#certificates) or put a trusted TLS proxy in front. Running `init` again keeps the existing settings. Choose a new directory for
 a different host, port or listen address.
 
 `up [--profile sales|purchasing|inventory|manufacturing|diagnostics|all]` pulls the
@@ -209,6 +209,26 @@ profiles. Users sign in with their passwords from the time of the backup. To res
 the same host, `down` the old deployment first; it keeps its data until
 `down --volumes`.
 
+## Certificates
+
+The generated certificates of the site and the model gateway are valid for 825 days. `nabsctl up`,
+`update` and `status` warn from 30 days before one expires. `nabsctl renew-certificates` issues new
+ones and restarts the stack; users see the maintenance page meanwhile. The key of the local CA is
+not kept, so this also makes a new CA: import the new `tls/ca.pem` wherever the old one was trusted
+(browsers, [own AI programs](#self-hosted-install)).
+
+To use a certificate from Let's Encrypt or your own CA for the site, copy the full chain and its
+unencrypted key over the generated files and restart the proxy:
+
+```sh
+cp fullchain.pem .nabs/stack/tls/site.pem
+cp privkey.pem .nabs/stack/secrets/site.key
+nabsctl compose -- restart proxy
+```
+
+It must cover the installation's host name. Repeat this after each renewal, for example in a
+certbot deploy hook. `up` and `status` warn about this certificate too; `renew-certificates` leaves it alone.
+
 ## Single services from the admin panel
 
 With the `diagnostics` profile, the admin panel lists per service the installed image,
@@ -290,7 +310,8 @@ Errors go to stderr as text or, with `--output json`, as `{code, message}`; chec
 | `init [--host NAME] [--port PORT] [--listen ADDR] [--disposable] [--dry-run]` | Create `deployment.json` (deployment ID) and the stack secrets in `stack/`. |
 | `up [--profile …] [--build-from DIR --ui-from DIR] [--wait-timeout 600]`, `down [--volumes]`, `compose -- ARGS` | Run the self-hosted stack (see above). |
 | `update [--wait-timeout 600]` | Bring the installation to this platform checkout. |
-| `status` | Compare the installed release and services with the checkout. |
+| `status` | Compare the installed release and services with the checkout; warn about expiring certificates. |
+| `renew-certificates [--wait-timeout 600]` | Issue new certificates under a new local CA and restart the stack. |
 | `maintenance on --reason "…" [--until 2030-01-02T18:00:00+01:00]` | Pause work. The reason and estimated end are public. The estimate never ends maintenance. |
 | `maintenance status` / `maintenance off` | Inspect the hold or reopen access, even if the application is down. |
 | `agent` | Handle confirmed service actions and whole-stack updates from Administration. |

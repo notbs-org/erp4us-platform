@@ -727,6 +727,9 @@ services:
       <<: *identity-env
       NABS_BIND: 0.0.0.0:8093
       NABS_HEALTH: 8093/health/ready
+      # Booking a finished production run reads its completion from Manufacturing; without the
+      # manufacturing profile there is nothing to book and it answers 503.
+      INVENTORY_STOCK_RUN_MANUFACTURING_PEER: manufacturing:8090
       INVENTORY_MONGO_URI: &inventory-db mongodb://inventory_app:${INVENTORY_DB_PASSWORD}@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
     volumes: [*policy, *principals, *jwks]
     healthcheck: *owner-health

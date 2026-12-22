@@ -278,6 +278,8 @@ sequence: check free disk space (4 GiB), `nabsctl backup create`, fast-forward t
 checkout to the release tag, download the `nabsctl` of `nabsctl-latest` (checked against its
 SHA-256) into `stack/bin/nabsctl` and run its `update`, which waits for health. If applying the new release fails, it attempts to restore the checkout and run
 `update` with the previous binary. Check `nabsctl status` and service health before resuming work. The backup stays.
+If this happened with the release that made stock at locations part of the pool, update again
+or restore the backup: located stock does not work with the older Inventory.
 The agent updates only to the newest release it found itself, and only
 from a checkout without local commits. After a verified update the agent exits so that
 systemd starts it again; use the managed binary shown below to pick up the new version.

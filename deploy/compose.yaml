@@ -1223,6 +1223,7 @@ services:
       INVENTORY_MONGO_URI: mongodb://inventory_app:[[INVENTORY_DB_PASSWORD]]@mongo:27017/inventory?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
       NABS_BIND: 0.0.0.0:8093
       NABS_HEALTH: 8093/health/ready
+      INVENTORY_STOCK_RUN_MANUFACTURING_PEER: manufacturing:8090
       NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
       NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
       NABS_EXPAND: INVENTORY_MONGO_URI

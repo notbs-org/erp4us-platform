@@ -53,6 +53,8 @@ jobs:
           tag=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$NAME" -f type=commit \
             -f object="$GITHUB_SHA" -F message=@"$RUNNER_TEMP/message" --jq .sha)
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$NAME" -f sha="$tag" > /dev/null
-          if ! test -s "$RUNNER_TEMP/changes"; then echo '- No user-visible changes.' > "$RUNNER_TEMP/changes"; fi
+          # The tag groups the changes by service for nabsctl; people read each one once.
+          sed -E 's/^- [a-z0-9-]+: /- /' "$RUNNER_TEMP/changes" | awk 'NF && !seen[$0]++' > "$RUNNER_TEMP/notes"
+          if ! test -s "$RUNNER_TEMP/notes"; then echo '- No user-visible changes.' > "$RUNNER_TEMP/notes"; fi
           gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Release $NAME" \
-            --notes-file "$RUNNER_TEMP/changes"
+            --notes-file "$RUNNER_TEMP/notes"

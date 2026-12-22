@@ -20,9 +20,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 use x509_parser::pem::{Pem, parse_x509_pem};
 
-use super::{
-    AUDIENCE, CLIENT, GATEWAY_HOST, Install, ORGANIZATION, REALM, StackError, TENANT, origin,
-};
+use super::{AUDIENCE, CLIENT, Company, GATEWAY_HOST, Install, REALM, StackError, origin};
 
 const ADMINISTRATOR: &str = include_str!("../../../../infrastructure/identity/administrator.json");
 /// Observer bundle that the local Registry approval names (as in the former local overlay).
@@ -352,8 +350,8 @@ pub(super) fn populate(
         &json!({
             "publisherId": "nabs:self-hosted-assistant",
             "bundleSha256": OBSERVER_BUNDLE,
-            "tenantId": TENANT,
-            "organizationId": ORGANIZATION,
+            "tenantId": install.company.tenant,
+            "organizationId": install.company.organization,
             "operatorActorId": install.admin_subject,
         }),
         MOUNTED,
@@ -569,7 +567,11 @@ fn identity_policy(install: &Install, origin: &str) -> Result<Value, StackError>
         install.admin_subject.to_string(),
         json!({
             "actor_id": install.admin_subject,
-            "grants": [{"tenant_id": TENANT, "organization_id": ORGANIZATION, "permissions": permissions}],
+            "grants": [{
+                "tenant_id": install.company.tenant,
+                "organization_id": install.company.organization,
+                "permissions": permissions,
+            }],
             "platform_permissions": platform,
         }),
     );
@@ -595,7 +597,7 @@ fn workspace_models() -> Value {
 }
 
 /// The assistant's model in the Workspace settings: the gateway's routes, prices and budget.
-fn assistant_model() -> Value {
+fn assistant_model(company: Company) -> Value {
     let profile = |model: &str, input: u64, output: u64| {
         json!({
             "capability": "text",
@@ -617,7 +619,7 @@ fn assistant_model() -> Value {
         })
     };
     json!({
-        "scope": {"tenant": TENANT, "organization": ORGANIZATION},
+        "scope": company,
         "egress": "trusted_https",
         "calls_per_minute": 12,
         "routes": {"assistant": "assistant", "reasoning": "reasoning"},
@@ -637,7 +639,11 @@ fn assistant_model() -> Value {
 /// (`provider`): without one the model settings go, so Registry answers that the assistant is
 /// off instead of asking a model (also `deploy-init`: the deploy file has no model); with one, missing
 /// settings come back with the defaults and edited ones stay. Returns whether settings went.
-pub(super) fn model_settings(dir: &Path, provider: bool) -> Result<bool, StackError> {
+pub(super) fn model_settings(
+    dir: &Path,
+    company: Company,
+    provider: bool,
+) -> Result<bool, StackError> {
     let name = "workspace-models.json";
     let bytes = super::read_limited(&dir.join(name), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
     let mut config: serde_json::Map<String, Value> =
@@ -645,7 +651,7 @@ pub(super) fn model_settings(dir: &Path, provider: bool) -> Result<bool, StackEr
     let removed = match (provider, config.contains_key("model")) {
         (false, true) => config.remove("model").is_some(),
         (true, false) => config
-            .insert("model".to_owned(), assistant_model())
+            .insert("model".to_owned(), assistant_model(company))
             .is_some(),
         _ => return Ok(false),
     };

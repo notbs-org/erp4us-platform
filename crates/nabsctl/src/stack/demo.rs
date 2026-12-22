@@ -1,7 +1,7 @@
 //! `nabsctl demo-data`: load the Backend's synthetic seed into the installation's empty
 //! company through the owner APIs, and apply roles and users from an operator file.
 //!
-//! The demo has three companies of the same tenant (`DEMO_COMPANIES`): the German machine
+//! The demo has three companies of the same tenant (`demo_companies`): the German machine
 //! builder in the installation's own company, the English one and the bookstore in two more.
 //! A company whose profile this release's seed lacks is left out. The file's users get the
 //! same roles in every loaded company.
@@ -21,12 +21,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::config::DeploymentConfig;
 
 use super::{
-    AccessCommand, DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION, ORGANIZATION, Stack,
-    StackError, TENANT, access, generate::random_hex, run,
+    AccessCommand, DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION, Stack, StackError, access,
+    generate::random_hex, run,
 };
 
 const SEED_IN_IMAGE: &str = "master-data:/opt/nabs/seed/.";
@@ -42,11 +43,13 @@ const REALM_SETUP: &str = "infrastructure/identity/setup_realm.py";
 
 /// The demo companies: a profile of the Backend seed (tools/seed in core) and its company.
 /// The Workspace offers them in this order, the installation's own first.
-pub(crate) const DEMO_COMPANIES: [(&str, &str); 3] = [
-    ("machine-builder-de", ORGANIZATION),
-    ("machine-builder", DEMO_SECOND_ORGANIZATION),
-    ("bookstore", DEMO_THIRD_ORGANIZATION),
-];
+fn demo_companies(own: Uuid) -> [(&'static str, Uuid); 3] {
+    [
+        ("machine-builder-de", own),
+        ("machine-builder", DEMO_SECOND_ORGANIZATION),
+        ("bookstore", DEMO_THIRD_ORGANIZATION),
+    ]
+}
 
 /// What `demo-data` did.
 #[derive(Serialize)]
@@ -296,7 +299,7 @@ pub fn demo_data(
     }
 
     let (state, seed) = seed(&stack, &runner)?;
-    let others = loaded_others(&seed);
+    let others = loaded_others(&seed, stack.install.company.organization);
     let (roles, users) = match users {
         Some((file, passwords)) => {
             let applied = apply_users(&stack, &file, &passwords, &others)?;
@@ -345,17 +348,18 @@ fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
         },
     )?;
     // The other companies only with a Registry that can give the administrator roles there.
-    let companies: Vec<(&str, &str)> = DEMO_COMPANIES
+    let own = stack.install.company.organization;
+    let companies: Vec<(&str, Uuid)> = demo_companies(own)
         .into_iter()
         .filter(|(_, organization)| {
-            *organization == ORGANIZATION
+            *organization == own
                 || access::run_in(
                     stack,
                     &AccessCommand::AssignUser {
                         email: email.clone(),
                         roles: vec!["administrator".into()],
                     },
-                    organization,
+                    *organization,
                 )
                 .is_ok()
         })
@@ -377,14 +381,13 @@ fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
 }
 
 /// The companies besides the installation's own that the seed loaded (it lists its companies).
-fn loaded_others(summary: &Value) -> Vec<String> {
+fn loaded_others(summary: &Value, own: Uuid) -> Vec<Uuid> {
     summary["companies"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|company| company["organization"].as_str())
-        .filter(|organization| *organization != ORGANIZATION)
-        .map(str::to_owned)
+        .filter_map(|company| company["organization"].as_str()?.parse().ok())
+        .filter(|organization| *organization != own)
         .collect()
 }
 
@@ -393,7 +396,7 @@ fn run_seed(
     runner: &Path,
     copy: &Path,
     (email, password): (&str, &str),
-    companies: &[(&str, &str)],
+    companies: &[(&str, Uuid)],
 ) -> Result<(String, Value), StackError> {
     let selection = stack.selection()?;
     let mut command = stack.compose(&selection);
@@ -419,7 +422,7 @@ fn run_seed(
     let config = json!({
         "username": email,
         "password": password,
-        "tenant": TENANT,
+        "tenant": stack.install.company.tenant,
         "companies": companies,
     });
     if let Some(mut stdin) = child.stdin.take() {
@@ -447,7 +450,7 @@ fn apply_users(
     stack: &Stack,
     file: &UsersFile,
     passwords: &[String],
-    others: &[String],
+    others: &[Uuid],
 ) -> Result<(Vec<Applied>, Vec<Applied>), StackError> {
     let mut roles = Vec::new();
     if !file.roles.is_empty() {
@@ -461,7 +464,7 @@ fn apply_users(
                     permissions: permissions.clone(),
                 },
             )?;
-            for organization in others {
+            for &organization in others {
                 access::run_in(
                     stack,
                     &AccessCommand::ApplyRole {
@@ -515,7 +518,7 @@ fn apply_users(
                 outcome: outcome.to_owned(),
             });
         }
-        for organization in others {
+        for &organization in others {
             let known = access::run_in(stack, &AccessCommand::ListRoles, organization)?;
             for user in &file.users {
                 access::run_in(
@@ -573,6 +576,7 @@ fn public_demo(stack: &Stack, demo: Option<(&UserSpec, &str)>) -> Result<(), Sta
 
 #[cfg(test)]
 mod tests {
+    use super::super::Company;
     use super::*;
 
     fn catalog() -> Value {
@@ -718,21 +722,25 @@ mod tests {
 
     #[test]
     fn the_other_companies_count_only_when_the_seed_loaded_them() {
-        assert!(loaded_others(&json!({"state": "loaded", "articles": 603})).is_empty());
-        assert!(loaded_others(
-            &json!({"companies": [{"profile": "machine-builder-de", "organization": ORGANIZATION}]})
-        )
-        .is_empty());
+        let own = Uuid::from_u128(1);
+        let others = |seed: Value| loaded_others(&seed, own);
+        assert!(others(json!({"state": "loaded", "articles": 603})).is_empty());
+        let first = json!({"profile": "machine-builder-de", "organization": own});
+        assert!(others(json!({"companies": [first]})).is_empty());
+        let third = json!({"profile": "bookstore", "organization": DEMO_THIRD_ORGANIZATION});
         assert_eq!(
-            loaded_others(&json!({"companies": [
-                {"profile": "machine-builder-de", "organization": ORGANIZATION},
-                {"profile": "bookstore", "organization": DEMO_THIRD_ORGANIZATION},
-            ]})),
+            others(json!({"companies": [first, third]})),
             [DEMO_THIRD_ORGANIZATION]
         );
         // The Workspace offers the companies in this order: the installation's own first.
-        let organizations: Vec<&str> = DEMO_COMPANIES.iter().map(|(_, id)| *id).collect();
-        assert!(organizations.is_sorted() && organizations[0] == ORGANIZATION);
+        let generated = (0..64).map(|_| Company::generate().organization);
+        for own in generated.chain([Company::SHARED.organization]) {
+            let organizations = demo_companies(own).map(|(_, id)| id);
+            assert!(
+                organizations.is_sorted() && organizations[0] == own,
+                "{own}"
+            );
+        }
     }
 
     #[test]

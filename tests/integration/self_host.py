@@ -64,11 +64,10 @@ from uuid import uuid4
 
 PLATFORM = Path(__file__).resolve().parents[2]
 HOST = "nabs.localhost"
-TENANT = "ddcae139-c1e8-47d2-8b48-349cb6f30ce5"
-ORGANIZATION = "3e793fb5-75a7-45f6-8f66-45a58fcec674"
+# The IDs of the installation's own company, which nabsctl init generated.
+COMPANY = {}
 DEMO_SECOND_ORGANIZATION = "b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39"
 DEMO_THIRD_ORGANIZATION = "c4d9a3f6-1e27-4b85-b0c3-7a5e2d9f6b14"
-DEMO_ORGANIZATIONS = (ORGANIZATION, DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION)
 CLIENT = "nabs-workspace"
 # Counts objects per bucket with the Garage admin API from inside the private network.
 COUNT = """
@@ -204,10 +203,10 @@ def sign_out(site):
 class Api:
     def __init__(self, site, token, organization=None):
         self.site, self.token = site, token
-        self.organization = organization or ORGANIZATION
+        self.organization = organization or COMPANY["organization"]
 
     def __call__(self, method, path, body=None, *, content_type=None, token=True):
-        headers = {"Accept": "application/json", "X-Nabs-Tenant": TENANT,
+        headers = {"Accept": "application/json", "X-Nabs-Tenant": COMPANY["tenant"],
                    "X-Nabs-Organization": self.organization}
         if token:
             headers["Authorization"] = "Bearer " + self.token
@@ -739,18 +738,19 @@ def demo(nabsctl, root):
         raise RuntimeError(f"The assistant must be off without a provider: {json.dumps(answer)[:600]}")
     print("    Without a provider the assistant says it is off; no test model answers", flush=True)
     # Three demo companies: the German and the English machine builder and the bookstore.
+    organizations = [COMPANY["organization"], DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION]
     companies = seed.get("companies", [])
     if ([(company["profile"], company["organization"], company["state"]) for company in companies]
             != [(profile, organization, "loaded") for profile, organization in zip(
-                ("machine-builder-de", "machine-builder", "bookstore"), DEMO_ORGANIZATIONS)]):
+                ("machine-builder-de", "machine-builder", "bookstore"), organizations)]):
         raise RuntimeError(f"Expected the three demo companies: {companies!r:.400}")
     # The company switcher offers all three, the installation's first; the file's user has them.
     eventually(lambda: len(call.ok(200, "GET", "/v1/session")["grants"]) == 3, 30)
     grants = call.ok(200, "GET", "/v1/session")["grants"]
-    if [grant["organization_id"] for grant in grants] != list(DEMO_ORGANIZATIONS):
+    if [grant["organization_id"] for grant in grants] != organizations:
         raise RuntimeError(f"Expected three demo companies, the installation's first: {grants!r:.400}")
     names = [Api(site, token, organization).ok(200, "GET", "/v1/company-profile")["legal_name"]
-             for organization in DEMO_ORGANIZATIONS]
+             for organization in organizations]
     if names != ["Musterwerk Maschinenbau GmbH", "Example Machine Works GmbH", "Buchhandlung am Beispielplatz"]:
         raise RuntimeError(f"Unexpected demo company names: {names!r}")
     print(f"    demo companies: {names[0]} (default), {names[1]}, {names[2]}", flush=True)
@@ -892,6 +892,7 @@ def main():
     with TemporaryDirectory(prefix="nabs-self-host-") as directory:
         root = Path(directory) / "deployment"
         subprocess.run([nabsctl, "--root", root, "init", "--disposable"], check=True, timeout=120)
+        COMPANY.update(json.loads((root / "stack/install.json").read_text())["company"])
         if args.check_config:
             check_config(nabsctl, root)
             return

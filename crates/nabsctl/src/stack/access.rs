@@ -5,8 +5,9 @@
 use std::{io::Write, process::Stdio};
 
 use serde_json::Value;
+use uuid::Uuid;
 
-use super::{ORGANIZATION, Stack, StackError, TENANT};
+use super::{Company, Stack, StackError};
 
 /// What to ask Registry.
 #[derive(Debug, PartialEq, Eq)]
@@ -39,8 +40,8 @@ pub enum AccessCommand {
 }
 
 impl AccessCommand {
-    /// The words after `registry` for a company of the installation's tenant.
-    pub(crate) fn arguments_in(&self, organization: &str) -> Vec<String> {
+    /// The words after `registry` for `company`.
+    pub(crate) fn arguments_in(&self, company: Company) -> Vec<String> {
         let mut words: Vec<String> = match self {
             Self::ListUsers => vec!["users".into(), "list".into()],
             Self::ListRoles => vec!["roles".into(), "list".into()],
@@ -107,9 +108,9 @@ impl AccessCommand {
         all.append(&mut words);
         all.extend([
             "--tenant".into(),
-            TENANT.into(),
+            company.tenant.to_string(),
             "--organization".into(),
-            organization.into(),
+            company.organization.to_string(),
         ]);
         all
     }
@@ -128,20 +129,24 @@ pub(crate) fn refusal(stderr: &[u8]) -> Option<StackError> {
 
 /// Run `command` in the Registry container of the running stack and return its answer.
 pub(crate) fn run(stack: &Stack, command: &AccessCommand) -> Result<Value, StackError> {
-    run_in(stack, command, ORGANIZATION)
+    run_in(stack, command, stack.install.company.organization)
 }
 
 /// Run `command` for a company of the installation's tenant.
 pub(crate) fn run_in(
     stack: &Stack,
     command: &AccessCommand,
-    organization: &str,
+    organization: Uuid,
 ) -> Result<Value, StackError> {
+    let company = Company {
+        organization,
+        ..stack.install.company
+    };
     let selection = stack.selection()?;
     let mut compose = stack.compose(&selection);
     compose
         .args(["exec", "-T", "registry", "registry"])
-        .args(command.arguments_in(organization))
+        .args(command.arguments_in(company))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let password = match command {
@@ -174,6 +179,7 @@ pub(crate) fn run_in(
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEMO_SECOND_ORGANIZATION;
     use super::*;
 
     #[test]
@@ -186,7 +192,7 @@ mod tests {
             password: None,
         };
         assert_eq!(
-            add.arguments_in(ORGANIZATION),
+            add.arguments_in(Company::SHARED),
             [
                 "access",
                 "users",
@@ -202,13 +208,13 @@ mod tests {
                 "--role",
                 "sales",
                 "--tenant",
-                TENANT,
+                "ddcae139-c1e8-47d2-8b48-349cb6f30ce5",
                 "--organization",
-                ORGANIZATION,
+                "3e793fb5-75a7-45f6-8f66-45a58fcec674",
             ]
         );
         assert_eq!(
-            AccessCommand::ListRoles.arguments_in(ORGANIZATION)[..3],
+            AccessCommand::ListRoles.arguments_in(Company::SHARED)[..3],
             ["access", "roles", "list"]
         );
         let known = AccessCommand::AddUser {
@@ -218,7 +224,7 @@ mod tests {
             roles: vec![],
             password: Some("never-an-argument".into()),
         };
-        let words = known.arguments_in(ORGANIZATION);
+        let words = known.arguments_in(Company::SHARED);
         assert!(words.contains(&"--password-stdin".to_owned()));
         assert!(!words.iter().any(|word| word.contains("never-an-argument")));
         let assign = AccessCommand::AssignUser {
@@ -226,7 +232,10 @@ mod tests {
             roles: vec!["sales".into()],
         };
         assert_eq!(
-            assign.arguments_in("b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39")[1..],
+            assign.arguments_in(Company {
+                organization: DEMO_SECOND_ORGANIZATION,
+                ..Company::SHARED
+            })[1..],
             [
                 "users",
                 "assign",
@@ -235,7 +244,7 @@ mod tests {
                 "--role",
                 "sales",
                 "--tenant",
-                TENANT,
+                "ddcae139-c1e8-47d2-8b48-349cb6f30ce5",
                 "--organization",
                 "b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39",
             ]
@@ -245,7 +254,7 @@ mod tests {
             permissions: vec!["sales.order.read".into()],
         };
         assert_eq!(
-            apply.arguments_in(ORGANIZATION)[..7],
+            apply.arguments_in(Company::SHARED)[..7],
             [
                 "access",
                 "roles",

@@ -18,7 +18,10 @@ use crate::{
     backup,
     docker::free_bytes,
     release,
-    stack::{self, IMAGES, Selection, Stack},
+    stack::{
+        self, IMAGES, Selection, Stack,
+        maintenance::{Step, Update},
+    },
 };
 
 const NABSCTL_URL: &str =
@@ -114,10 +117,14 @@ impl Agent {
         if free_bytes(&stack.dir).is_none_or(|free| free < MIN_FREE_BYTES) {
             return Reason::InsufficientSpace;
         }
-        let Ok(hold) = stack::maintenance::Update::begin(&stack, actor_id.to_string()) else {
+        let Ok(hold) = Update::begin(
+            &stack,
+            actor_id.to_string(),
+            &[Step::Backup, Step::Download, Step::Services],
+        ) else {
             return Reason::HostUnavailable;
         };
-        let mut reason = self.run_update(&stack, wanted);
+        let mut reason = self.run_update(&stack, wanted, &hold);
         let failure = match reason {
             Reason::UpdateVerified => None,
             Reason::RolledBack => Some("Update rolled back. / Update zurückgesetzt."),
@@ -159,11 +166,12 @@ impl Agent {
         reason
     }
 
-    fn run_update(&self, stack: &Stack, wanted: &str) -> Reason {
+    fn run_update(&self, stack: &Stack, wanted: &str, hold: &Update) -> Reason {
         let platform = &stack.platform;
         if backup::create(&self.root, platform).is_err() {
             return Reason::HostUnavailable;
         }
+        hold.step(Step::Download);
         let Some(previous) = git(platform, &["rev-parse", "HEAD"]) else {
             return Reason::HostUnavailable;
         };
@@ -188,6 +196,7 @@ impl Agent {
         if updated {
             return Reason::UpdateVerified;
         }
+        hold.rollback();
         let current = std::env::current_exe().ok();
         let restored = git(platform, &["reset", "--keep", "--quiet", &previous]).is_some()
             && current.is_some_and(|nabsctl| nabsctl_update(&nabsctl, &self.root, platform));

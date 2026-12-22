@@ -2,6 +2,7 @@
 use super::{Stack, StackError, operator_uid, read_limited, read_private};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     path::{Path, PathBuf},
 };
@@ -22,6 +23,69 @@ pub struct Status {
     #[serde(flatten)]
     pub notice: Notice,
     pub started_by: String,
+}
+
+/// What the maintenance page shows of a running update. Public like the notice: only the
+/// step and the names of the services, no versions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Progress {
+    pub steps: Vec<Step>,
+    pub step: Step,
+    /// The update failed and the previous release comes back.
+    pub rollback: bool,
+    pub services: BTreeMap<String, ServiceState>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Step {
+    Backup,
+    Download,
+    Services,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ServiceState {
+    Waiting,
+    Starting,
+    Ready,
+}
+
+const PROGRESS: &str = "progress.json";
+
+/// The containers of the project as `docker ps` prints them, by service. `before` holds the
+/// containers from before the update: those still wait for their turn.
+pub(crate) fn service_states(
+    listing: &str,
+    before: &BTreeMap<String, String>,
+) -> BTreeMap<String, ServiceState> {
+    let mut states: BTreeMap<_, _> = before
+        .keys()
+        .map(|service| (service.clone(), ServiceState::Waiting))
+        .collect();
+    for (service, id, status) in containers(listing) {
+        // A created container waits for the services it depends on.
+        let state = if status == "Created" || before.get(service).is_some_and(|old| old == id) {
+            ServiceState::Waiting
+        } else if status.starts_with("Exited (0)")
+            || status.starts_with("Up") && (status.contains("(healthy)") || !status.contains('('))
+        {
+            ServiceState::Ready
+        } else {
+            ServiceState::Starting
+        };
+        states.insert(service.to_owned(), state);
+    }
+    states
+}
+
+/// Service, container ID and status of each line.
+pub(crate) fn containers(listing: &str) -> impl Iterator<Item = (&str, &str, &str)> {
+    listing.lines().filter_map(|line| {
+        let mut fields = line.splitn(3, '\t');
+        Some((fields.next()?, fields.next()?, fields.next()?)).filter(|(name, ..)| !name.is_empty())
+    })
 }
 
 pub(crate) fn publish(path: &Path, value: &impl Serialize) -> Result<(), StackError> {
@@ -60,7 +124,7 @@ pub(crate) struct Update {
 }
 
 impl Update {
-    pub(crate) fn begin(stack: &Stack, actor: String) -> Result<Self, StackError> {
+    pub(crate) fn begin(stack: &Stack, actor: String, steps: &[Step]) -> Result<Self, StackError> {
         let switch = Maintenance::open(stack)?;
         let lock = switch.lock()?;
         let previous = switch.status()?;
@@ -69,6 +133,15 @@ impl Update {
             Some(status) => status,
             None => switch.on(actor, "System update / Systemaktualisierung", None)?,
         };
+        switch.end_progress()?;
+        if let Some(&step) = steps.first() {
+            switch.publish_progress(&Progress {
+                steps: steps.to_vec(),
+                step,
+                rollback: false,
+                services: BTreeMap::new(),
+            })?;
+        }
         Ok(Self {
             switch,
             _lock: lock,
@@ -77,7 +150,16 @@ impl Update {
         })
     }
 
+    pub(crate) fn step(&self, step: Step) {
+        self.switch.step(step, false);
+    }
+
+    pub(crate) fn rollback(&self) {
+        self.switch.step(Step::Download, true);
+    }
+
     pub(crate) fn finish(mut self, failure: Option<&str>) -> Result<(), StackError> {
+        self.switch.end_progress()?;
         if let Some(reason) = failure {
             self.state.notice.reason = reason.into();
             self.state.notice.expected_end = None;
@@ -100,6 +182,42 @@ impl Maintenance {
             fs::remove_file(path)?;
         }
         Ok(())
+    }
+
+    fn progress(&self) -> Option<Progress> {
+        let data = read_limited(&self.0.join(PROGRESS), 16 * 1024).ok()??;
+        serde_json::from_slice(&data).ok()
+    }
+
+    fn publish_progress(&self, progress: &Progress) -> Result<(), StackError> {
+        publish(&self.0.join(PROGRESS), progress)
+    }
+
+    fn end_progress(&self) -> Result<(), StackError> {
+        match fs::remove_file(self.0.join(PROGRESS)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Only for people to look at, so a failed write never stops an update. Without an update
+    /// there is nothing to show.
+    pub(crate) fn step(&self, step: Step, rollback: bool) {
+        if let Some(mut progress) = self.progress() {
+            progress.step = step;
+            progress.rollback |= rollback;
+            progress.services.clear();
+            let _ = self.publish_progress(&progress);
+        }
+    }
+
+    pub(crate) fn services(&self, services: BTreeMap<String, ServiceState>) {
+        if let Some(mut progress) = self.progress()
+            && progress.services != services
+        {
+            progress.services = services;
+            let _ = self.publish_progress(&progress);
+        }
     }
 
     pub(crate) fn release(&self, release: Option<&str>) -> Result<(), StackError> {
@@ -174,6 +292,7 @@ impl Maintenance {
     }
 
     pub(crate) fn off(&self) -> Result<(), StackError> {
+        self.end_progress()?;
         if self.0.join("on.json").try_exists()? {
             fs::remove_file(self.0.join("on.json"))?;
             fs::remove_file(self.0.join("actor"))?;
@@ -209,6 +328,55 @@ pub fn run(root: &Path, platform: &Path, command: Command) -> Result<Option<Stat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn services_wait_start_and_become_ready() {
+        let before = BTreeMap::from([
+            ("sales".to_owned(), "old1".to_owned()),
+            ("mongo".to_owned(), "old2".to_owned()),
+            ("inventory".to_owned(), "old3".to_owned()),
+        ]);
+        let states = service_states(
+            "sales\told1\tUp 2 days (healthy)\nmongo\tnew2\tUp 9 seconds (healthy)\n\
+             ui\tnew4\tUp 2 seconds (health: starting)\nmongo-init\tnew5\tExited (0) 1 second ago\n\
+             nats\tnew6\tExited (1) 1 second ago\nsales-relay\tnew7\tUp 3 seconds\n\
+             registry\tnew8\tCreated\n",
+            &before,
+        );
+        assert_eq!(
+            serde_json::to_value(states).unwrap(),
+            serde_json::json!({
+                "inventory": "waiting", "mongo": "ready", "mongo-init": "ready", "nats": "starting",
+                "registry": "waiting",
+                "sales": "waiting", "sales-relay": "ready", "ui": "starting",
+            })
+        );
+    }
+
+    #[test]
+    fn progress_is_shown_only_during_an_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let switch = Maintenance(dir.path().into());
+        switch.step(Step::Services, false);
+        assert!(switch.progress().is_none());
+        switch
+            .publish_progress(&Progress {
+                steps: vec![Step::Backup, Step::Download, Step::Services],
+                step: Step::Backup,
+                rollback: false,
+                services: BTreeMap::new(),
+            })
+            .unwrap();
+        switch.step(Step::Download, true);
+        switch.step(Step::Services, false);
+        switch.services(BTreeMap::from([("ui".to_owned(), ServiceState::Ready)]));
+        let progress = switch.progress().unwrap();
+        assert!(progress.rollback && progress.step == Step::Services);
+        assert_eq!(progress.services.len(), 1);
+        switch.end_progress().unwrap();
+        switch.end_progress().unwrap();
+        assert!(switch.progress().is_none());
+    }
 
     #[test]
     fn public_notice_excludes_the_actor_and_an_estimate_never_reopens_access() {

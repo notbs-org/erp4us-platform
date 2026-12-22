@@ -269,7 +269,9 @@ to `images.lock` again.
 
 Confirming a release automatically pauses access before the backup. No extra switch
 or message is needed. A direct `nabsctl update` also pauses access. A healthy update
-reopens access unless maintenance was already on. After failure or rollback, check
+reopens access unless maintenance was already on. Meanwhile the maintenance page shows the
+steps and which services wait, start or are ready, and opens the application at the end;
+`/maintenance-progress.json` returns the same without sign-in. After failure or rollback, check
 `nabsctl maintenance status` and service health before `nabsctl maintenance off`.
 System can briefly lose its connection when its own services restart.
 

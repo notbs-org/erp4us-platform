@@ -16,12 +16,10 @@ One installation can serve several companies. The tenant is the scope token of
 every business subject (`v1.business.<tenant>.<domain>.event...`); each relay
 reads the outbox of every tenant and publishes each event on its own tenant's
 subject, and its NATS identity may publish only its own event types, for any
-tenant (`v1.business.*.`). Durables filter with a wildcard at the tenant token
-(except Procurement's material plan worker, which serves the configured
-company); provisioning widens an existing single-tenant durable in place,
-keeping its position. A durable is shared by all tenants, so
-a message being retried delays the others until it is acknowledged or
-quarantined.
+tenant (`v1.business.*.`). Durables filter with a wildcard at the tenant token;
+provisioning widens an existing single-tenant durable in place, keeping its
+position. A durable is shared by all tenants, so a message being retried delays
+the others until it is acknowledged or quarantined.
 
 ## Production notes
 

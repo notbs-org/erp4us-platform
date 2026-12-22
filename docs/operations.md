@@ -364,7 +364,7 @@ failover); one NATS with JetStream carries events.
 |---|---|---|---|
 | `mongo` (+ `mongo-init`, `mongo-users`) | Database, replica set and per-owner users | core | `mongo-data` |
 | `nats` (+ `delivery-init`), `article-relay`, `article-receipts` | Broker, streams; Article outbox → NATS → receipts | core | `jetstream-data` |
-| `keycloak` (+ `keycloak-db`, `identity-keys`, `identity-setup`) | Login; realm keys published to the owners | core | `keycloak-db`, `identity-keys`, `identity-setup` |
+| `keycloak` (+ `keycloak-db`, `identity-keys`, `identity-setup`) | Login; realm keys published to the owners | core | `keycloak-db`, `identity-keys` |
 | `master-data`, `documents` (+ `object-storage`), `documents-relay` | Articles, partners, images; private document storage and company mail; publishes mail events | core | `object-data` |
 | `registry` (+ `registry-peer`) | Assistant, roles and managed grants | core | `registry-ledger`, `identity-principals` |
 | `model-gateway`, `registry-ledger` (+ `model-mock`, the test model) | Model gateway and budget of the assistant | `model` (`model-mock`), chosen by `nabsctl` from `NABS_MODEL_GATEWAY_CONFIG` | — |

@@ -167,11 +167,12 @@ when the provider's models allow it; the `fast` route takes up to 32,768.
 apply: 6 model calls (`max_model_calls`, at most 8), 5 tool calls (`max_tool_calls`, at most
 6), 60 s (`deadline_ms`: 60000, at most 120000), 1,536 output tokens per call
 (`max_output_tokens`, 16–4,096), 65,536 tokens per question (`max_request_tokens`) and
-524,288 per session (`session_token_limit`), 2 questions at a time (`max_concurrent`) and
-30 model calls a minute (`model_calls_per_minute`). `max_input_bytes` (2,048–1,048,576) is
+524,288 per session (`session_token_limit`), 8 questions at a time (`max_concurrent`) and
+120 model calls a minute (`model_calls_per_minute`). `max_input_bytes` (2,048–1,048,576) is
 optional and only lowers the prompt size derived from the profile. A value written in the
-file overrides its default; `nabsctl init` writes `max_request_tokens` 36,864 and
-`session_token_limit` 262,144. With a value outside these bounds the assistant stays off
+file overrides its default. `nabsctl` writes 32,768 input tokens for the `assistant` and
+`reasoning` routes; lower them for a model with a smaller context. The gateway file has its own
+limits (`rpm`, `global_max_parallel_requests`): keep them at least as high. With a value outside these bounds the assistant stays off
 (invalid limits).
 
 For file-managed company mail, `secrets/mail.json` (or the file named by `NABS_DOCUMENTS_MAIL_FILE` in `compose.env`) lists the companies' mailboxes; keep it outside Git, then run `nabsctl up` with your usual profiles and test each mailbox in Administration. A company has 1 to 20 mailboxes, each with one or more purposes: `sales`, `purchasing`, `invoices_in` (supplier invoices), `invoices_out` (own invoices and reminders), `service` and `general`. Received mail is routed to the people of its purpose; sent mail leaves from the first enabled mailbox with the matching purpose, else from one with `general`, else from the first enabled mailbox. One mailbox may carry every purpose, or the company splits them:

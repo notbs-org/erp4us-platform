@@ -596,10 +596,13 @@ fn workspace_models() -> Value {
     })
 }
 
+/// The input the assistant's models are expected to accept, in tokens.
+const CONTEXT: u32 = 32_768;
+
 /// The models in the Workspace settings: the gateway's routes, prices and budget, for the
-/// companies listed in `scope`.
+/// companies listed in `scope`. How much one question may use is Registry's default.
 fn assistant_model(company: Company) -> Value {
-    let profile = |model: &str, input: u64, output: u64| {
+    let profile = |model: &str, context: u32, input: u64, output: u64| {
         json!({
             "capability": "text",
             "json_mode": true,
@@ -610,7 +613,7 @@ fn assistant_model(company: Company) -> Value {
                     "ca_file": "/etc/nabs/model-gateway-ca.der",
                 },
                 "model": model,
-                "max_input_tokens": 8192,
+                "max_input_tokens": context,
                 "secret_file": "/run/nabs/model-gateway.key",
             },
             "cost": {"metered": {
@@ -622,14 +625,14 @@ fn assistant_model(company: Company) -> Value {
     json!({
         "scope": {"tenant": company.tenant, "organizations": [company.organization]},
         "egress": "trusted_https",
-        "calls_per_minute": 12,
+        "calls_per_minute": 60,
         "routes": {"assistant": "assistant", "reasoning": "reasoning", "fast": "fast"},
         "profiles": {
-            "assistant": profile("assistant", 100_000, 300_000),
-            "reasoning": profile("reasoning", 150_000, 650_000),
-            "fast": profile("fast", 100_000, 300_000),
+            "assistant": profile("assistant", CONTEXT, 100_000, 300_000),
+            "reasoning": profile("reasoning", CONTEXT, 150_000, 650_000),
+            "fast": profile("fast", 8192, 100_000, 300_000),
         },
-        "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
+        "assistant": {},
         "budget": {
             "monthly_limit_micro_eur": 20_000_000,
             "ledger_file": "/var/lib/nabs/model-ledger.json",
@@ -647,6 +650,9 @@ pub(super) fn model_settings(
     provider: bool,
 ) -> Result<bool, StackError> {
     let mut config = read_models(dir)?;
+    if provider && let Some(model) = config.get_mut("model") {
+        raise_old_defaults(model);
+    }
     let removed = match (provider, config.contains_key("model")) {
         (false, true) => config.remove("model").is_some(),
         (true, false) => config
@@ -654,19 +660,38 @@ pub(super) fn model_settings(
             .is_some(),
         // Files from before several companies could share the models name a single one.
         (true, true) => match config["model"]["scope"].as_object_mut() {
-            Some(scope) => match scope.remove("organization") {
-                Some(organization) => {
+            Some(scope) => {
+                if let Some(organization) = scope.remove("organization") {
                     scope.insert("organizations".to_owned(), json!([organization]));
-                    false
                 }
-                None => return Ok(false),
-            },
+                false
+            }
             None => return Ok(false),
         },
         _ => return Ok(false),
     };
     write_models(dir, &config)?;
     Ok(removed)
+}
+
+/// Early files kept the assistant so small that a question with several reads ran out of room.
+/// Values the operator changed stay.
+fn raise_old_defaults(model: &mut Value) {
+    if model["calls_per_minute"] == 12 {
+        model["calls_per_minute"] = 60.into();
+    }
+    let old = json!({"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}});
+    if model["assistant"] != old {
+        return;
+    }
+    model["assistant"] = json!({});
+    for profile in ["assistant", "reasoning"] {
+        if let Some(context) = model["profiles"][profile]["openai"].get_mut("max_input_tokens")
+            && *context == 8192
+        {
+            *context = CONTEXT.into();
+        }
+    }
 }
 
 /// Let `organizations` of the installation's tenant use the configured models too. Returns

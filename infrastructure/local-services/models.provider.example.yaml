@@ -8,11 +8,11 @@ model_list:
       model: openai/REPLACE-assistant-model-id
       api_base: https://inference.example.invalid/v1
       api_key: os.environ/MODEL_PROVIDER_API_KEY
-      timeout: 15
-      rpm: 30
+      timeout: 30
+      rpm: 120
     model_info:
       mode: chat
-      max_input_tokens: 8192
+      max_input_tokens: 32768
       max_output_tokens: 2048
   - model_name: reasoning
     litellm_params:
@@ -20,10 +20,10 @@ model_list:
       api_base: https://inference.example.invalid/v1
       api_key: os.environ/MODEL_PROVIDER_API_KEY
       timeout: 30
-      rpm: 2
+      rpm: 20
     model_info:
       mode: chat
-      max_input_tokens: 8192
+      max_input_tokens: 32768
       max_output_tokens: 2048
   # The cheap, fast route: Documents' mail analysis (type, priority, summary, request lines).
   # A small, inexpensive model is enough; one call per received mail.
@@ -33,7 +33,7 @@ model_list:
       api_base: https://inference.example.invalid/v1
       api_key: os.environ/MODEL_PROVIDER_API_KEY
       timeout: 15
-      rpm: 30
+      rpm: 60
     model_info:
       mode: chat
       max_input_tokens: 8192
@@ -71,5 +71,5 @@ general_settings:
   disable_spend_logs: true
   store_prompts_in_spend_logs: false
   disable_error_logs: true
-  global_max_parallel_requests: 2
+  global_max_parallel_requests: 8
   background_health_checks: false

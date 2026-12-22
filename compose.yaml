@@ -660,6 +660,9 @@ services:
       NABS_HEALTH: 8094/health/ready
       # Order purchasing joins Inventory's stock coverage; without the inventory profile it answers 503.
       NABS_PROCUREMENT_INVENTORY_AUTHORITY: inventory:8093
+      # An order line the company builds itself is not proposed for buying; without the
+      # manufacturing profile every missing part is.
+      NABS_PROCUREMENT_MANUFACTURING_AUTHORITY: manufacturing:8090
       # Supplier invoices from received mail and supplier confirmation evidence read Documents
       # with the caller's token; without it those endpoints answer 503.
       NABS_PROCUREMENT_DOCUMENTS_AUTHORITY: documents:8100

@@ -91,7 +91,7 @@ the stack runs: `nabsctl user add --email E --first-name F --last-name L --role 
 administrator cannot be removed there either (exit status 10).
 
 Start Sales and Inventory first, for example with `nabsctl up --profile all`.
-`nabsctl demo-data [--users FILE]` loads the Backend's synthetic seed (articles, partners, stock, open quotations) through the owner APIs into three companies of the same tenant and applies roles and users from an operator file (see `--help`): the German machine builder Musterwerk in the installation's company, which the Workspace opens after sign-in, the English machine builder and the bookstore Buchhandlung am Beispielplatz (books with ISBN, author and publisher, stationery, a gift card, stock on shelves in one shop, one order waiting at the counter), both selectable in the company switcher. The installation's company must be empty; the file's roles and users apply to all three. The assistant works only in the installation's company; `nabsctl reset` deletes the data volumes but keeps `.nabs/`, only on a deployment created with `nabsctl init --disposable`, and asks for the host name unless `--yes`.
+`nabsctl demo-data [--users FILE]` loads the Backend's synthetic seed (articles, partners, stock, open quotations) through the owner APIs into three companies of the same tenant and applies roles and users from an operator file (see `--help`): the German machine builder Musterwerk in the installation's company, which the Workspace opens after sign-in, the English machine builder and the bookstore Buchhandlung am Beispielplatz (books with ISBN, author and publisher, stationery, a gift card, stock on shelves in one shop, one order waiting at the counter), both selectable in the company switcher. The installation's company must be empty; the file's roles and users apply to all three. With an [AI provider](#ai-provider), `demo-data` also lets the other two companies use its models, on the same budget; if you connect the provider later, run `demo-data` again. `nabsctl reset` deletes the data volumes but keeps `.nabs/` and what the models cost this month, only on a deployment created with `nabsctl init --disposable`, and asks for the host name unless `--yes`.
 
 On a disposable deployment the users file may mark one user as the public demo account. Its password may be shorter than 12 characters, and the Keycloak login page shows "Demo access: EMAIL / PASSWORD" with a "Sign in as demo" button that fills in and submits the normal login form:
 
@@ -149,6 +149,14 @@ it instead). Without the route, search ranks by keywords. A model with another v
 gets its stored vectors rebuilt in the background. `nabsctl update` renames the routes of earlier releases
 (`erp-assistant`, `erp-reasoning`, `erp-fast`) once to `assistant`, `reasoning` and `fast`
 in your copy and in the stack directory, and says so.
+
+`model.scope` in `workspace-models.json` names the tenant and, in `organizations`, the companies
+that may use the models. All of them share the routes, the limits and the monthly budget
+(`model.budget.monthly_limit_micro_eur`, 20 EUR by default); data, permissions and conversations
+stay separate per company, and a company that is not listed has no assistant. Add a company's ID
+and run `nabsctl up` to release it. The budget covers the `assistant`, `reasoning` and `fast`
+routes that Registry calls. Mail analysis has its own monthly token limit and search embeddings
+have none, so set a limit at your provider or gateway for them.
 
 Each model profile in `workspace-models.json` declares the input it accepts as
 `openai.max_input_tokens`; the assistant sizes every prompt from it (about 2.5 bytes per

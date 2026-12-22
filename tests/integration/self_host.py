@@ -732,7 +732,16 @@ def demo(nabsctl, root):
     wrong = subprocess.run([*base, "reset"], input=b"not-the-host\n", capture_output=True, timeout=120)
     if wrong.returncode != 11:
         raise RuntimeError(f"reset must ask for the host name: {wrong.stderr[-300:]!r}")
+    def created(volume):
+        volumes = json.loads(subprocess.check_output(
+            [*base, "compose", "--", "--profile", "*", "config", "--format", "json"], timeout=120))["volumes"]
+        return subprocess.check_output(["docker", "volume", "inspect", "--format", "{{.CreatedAt}}",
+                                        volumes[volume]["name"]], text=True, timeout=30)
+
+    before = {volume: created(volume) for volume in ("mongo-data", "registry-ledger")}
     subprocess.run([*base, "reset", "--yes"], check=True, timeout=1800)
+    if created("registry-ledger") != before["registry-ledger"] or created("mongo-data") == before["mongo-data"]:
+        raise RuntimeError("reset must delete the data and keep the month's AI cost")
 
     files = root.parent / "demo-users"
     files.mkdir()
@@ -834,6 +843,23 @@ def demo(nabsctl, root):
                                                timeout=1800))
     if again["state"] != "already_loaded" or again["users"][0]["outcome"] != "exists":
         raise RuntimeError(f"A second demo-data run must change nothing: {json.dumps(again)[:400]}")
+    # With a provider, the three companies share its models; the list and the month's cost survive a reset.
+    choose_test_model(root)
+    profiles = ["--profile", "sales", "--profile", "purchasing", "--profile", "inventory"]
+    subprocess.run([*base, "up", *profiles], check=True, timeout=1800)
+    question = {"text": "Which parts mention Servo motor?", "mode": "assistant_v1", "allow_model": True}
+
+    def answers():
+        return [Api(site, token, organization).ok(200, "POST", "/v1/workspace/goals", question).get("reason")
+                for organization in organizations]
+
+    token, _ = sign_in(Site(root / "stack/tls/ca.pem"), "vera.visitor@example.com", password)
+    if answers()[1:] != ["model_disabled"] * 2:
+        raise RuntimeError(f"Only the installation's company may use the models before demo-data: {answers()!r}")
+    shared = json.loads(subprocess.check_output([*base, "demo-data"], timeout=1800))
+    if not shared["models_shared"] or "model_disabled" in answers():
+        raise RuntimeError(f"All demo companies must share the models: {answers()!r}")
+    print("    the three demo companies share one model configuration", flush=True)
     print(f"(g) demo-data refused a used company, reset emptied it, the seed loaded {seed['articles']} articles, "
           f"stock and {seed['quotations_issued']} open quotations in {seed.get('seconds')} s; the file's user, the public demo "
           "account with a short password, signs in, works and only reads in Administration; a second run "

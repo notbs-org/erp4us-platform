@@ -155,10 +155,30 @@ fn init_writes_a_private_complete_stack_once() {
     fs::write(dir.join("workspace-models.json"), edited.to_string()).unwrap();
     assert!(!generate::model_settings(&dir, install.company, true).unwrap());
     assert_eq!(models()["model"]["calls_per_minute"], 3);
+    // A file from before several companies could share the models keeps its company.
+    let own = install.company.organization.to_string();
+    let mut single = models();
+    single["model"]["scope"] =
+        serde_json::json!({"tenant": install.company.tenant, "organization": own});
+    fs::write(dir.join("workspace-models.json"), single.to_string()).unwrap();
+    assert!(!generate::model_settings(&dir, install.company, true).unwrap());
+    assert_eq!(
+        models()["model"]["scope"],
+        serde_json::json!({"tenant": install.company.tenant, "organizations": [own]})
+    );
+    // The demo's other companies share the one configuration, once.
+    let others = [DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION];
+    assert!(generate::share_models(&dir, &others).unwrap());
+    assert!(!generate::share_models(&dir, &others).unwrap());
+    assert_eq!(
+        models()["model"]["scope"]["organizations"],
+        serde_json::json!([own, others[0], others[1]])
+    );
     // Without the provider again they go, once, and the file stays readable by the services.
     assert!(generate::model_settings(&dir, install.company, false).unwrap());
     assert!(!generate::model_settings(&dir, install.company, false).unwrap());
     assert!(models().get("model").is_none());
+    assert!(!generate::share_models(&dir, &others).unwrap());
     assert_eq!(mode(&dir.join("workspace-models.json")), 0o644);
     assert_eq!(mode(&dir.join("mail-analysis.json")), 0o644);
     // An installation from before the mail analysis gets it; an edited one stays.
@@ -304,7 +324,7 @@ fn every_installation_has_its_own_company_and_an_older_one_keeps_the_shared_ids(
         generate::model_settings(&dir, company, true).unwrap();
         assert_eq!(
             json("workspace-models.json")["model"]["scope"],
-            serde_json::json!({"tenant": tenant, "organization": organization})
+            serde_json::json!({"tenant": tenant, "organizations": [organization]})
         );
         // Running init again keeps the company.
         init(&root, &InitOptions::default()).unwrap();

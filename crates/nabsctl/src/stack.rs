@@ -1412,8 +1412,9 @@ pub fn host(root: &Path, platform: &Path) -> Result<String, StackError> {
 }
 
 /// Delete the data volumes of a disposable deployment and start the remembered profiles
-/// again on empty data; `.nabs/` (settings, secrets, TLS, deployment ID) stays. The caller
-/// checks [`confirm_reset`] first.
+/// again on empty data; `.nabs/` (settings, secrets, TLS, deployment ID) and what the AI models
+/// cost this month stay, so a nightly reset does not renew the budget. The caller checks
+/// [`confirm_reset`] first.
 pub fn reset(root: &Path, platform: &Path, wait_timeout: u64) -> Result<UpReport, StackError> {
     let config = DeploymentConfig::load(root).map_err(|_| StackError::NotInitialized)?;
     if !config.disposable() {
@@ -1421,8 +1422,36 @@ pub fn reset(root: &Path, platform: &Path, wait_timeout: u64) -> Result<UpReport
     }
     let stack = Stack::open(root, platform)?;
     let selection = stack.selection()?;
-    down(root, platform, true)?;
+    down(root, platform, false)?;
+    let volumes = data_volumes(&stack.project)?;
+    if !volumes.is_empty() {
+        let mut command = Command::new("docker");
+        command.args(["volume", "rm"]).args(volumes);
+        run(command, "volume rm", Duration::from_secs(600))?;
+    }
     start_profiles(&stack, &selection.profiles, wait_timeout)
+}
+
+/// The Docker volumes Compose created for `project`, without the models' cost ledger.
+fn data_volumes(project: &str) -> Result<Vec<String>, StackError> {
+    let output = Command::new("docker")
+        .args(["volume", "ls", "--filter"])
+        .arg(format!("label=com.docker.compose.project={project}"))
+        .args([
+            "--format",
+            "{{.Label \"com.docker.compose.volume\"}}\t{{.Name}}",
+        ])
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return Err(StackError::Compose("volume ls"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(volume, _)| *volume != "registry-ledger")
+        .map(|(_, name)| name.to_owned())
+        .collect())
 }
 
 /// Manage users and roles of the installation's company through the running Registry.

@@ -128,7 +128,7 @@ enum Command {
         users: Option<PathBuf>,
     },
     /// Delete all data of a disposable deployment and start it again empty; settings,
-    /// secrets and certificates in the deployment directory stay.
+    /// secrets and certificates in the deployment directory and the month's AI cost stay.
     Reset {
         /// Do not ask for the host name (only on a deployment created with --disposable).
         #[arg(long)]
@@ -561,7 +561,7 @@ fn run(
                 output,
                 &report,
                 format_args!(
-                    "{}\nRoles: {}\nUsers: {}",
+                    "{}{}\nRoles: {}\nUsers: {}",
                     if report.state == "already_loaded" {
                         "Demo data is already loaded; nothing changed".to_owned()
                     } else {
@@ -579,6 +579,11 @@ fn run(
                             report.seed["stocked_articles"],
                             report.seed["quotations"],
                         )
+                    },
+                    if report.models_shared {
+                        "\nThe AI models now also answer in the other demo companies, on the same budget"
+                    } else {
+                        ""
                     },
                     applied(&report.roles),
                     applied(&report.users),

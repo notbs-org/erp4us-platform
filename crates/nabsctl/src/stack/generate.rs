@@ -596,7 +596,8 @@ fn workspace_models() -> Value {
     })
 }
 
-/// The assistant's model in the Workspace settings: the gateway's routes, prices and budget.
+/// The models in the Workspace settings: the gateway's routes, prices and budget, for the
+/// companies listed in `scope`.
 fn assistant_model(company: Company) -> Value {
     let profile = |model: &str, input: u64, output: u64| {
         json!({
@@ -619,13 +620,14 @@ fn assistant_model(company: Company) -> Value {
         })
     };
     json!({
-        "scope": company,
+        "scope": {"tenant": company.tenant, "organizations": [company.organization]},
         "egress": "trusted_https",
         "calls_per_minute": 12,
-        "routes": {"assistant": "assistant", "reasoning": "reasoning"},
+        "routes": {"assistant": "assistant", "reasoning": "reasoning", "fast": "fast"},
         "profiles": {
             "assistant": profile("assistant", 100_000, 300_000),
             "reasoning": profile("reasoning", 150_000, 650_000),
+            "fast": profile("fast", 100_000, 300_000),
         },
         "assistant": {"limits": {"max_request_tokens": 36864, "session_token_limit": 262_144}},
         "budget": {
@@ -644,21 +646,65 @@ pub(super) fn model_settings(
     company: Company,
     provider: bool,
 ) -> Result<bool, StackError> {
-    let name = "workspace-models.json";
-    let bytes = super::read_limited(&dir.join(name), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
-    let mut config: serde_json::Map<String, Value> =
-        serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)?;
+    let mut config = read_models(dir)?;
     let removed = match (provider, config.contains_key("model")) {
         (false, true) => config.remove("model").is_some(),
         (true, false) => config
             .insert("model".to_owned(), assistant_model(company))
             .is_some(),
+        // Files from before several companies could share the models name a single one.
+        (true, true) => match config["model"]["scope"].as_object_mut() {
+            Some(scope) => match scope.remove("organization") {
+                Some(organization) => {
+                    scope.insert("organizations".to_owned(), json!([organization]));
+                    false
+                }
+                None => return Ok(false),
+            },
+            None => return Ok(false),
+        },
         _ => return Ok(false),
     };
-    let mut data = serde_json::to_vec_pretty(&config).map_err(|_| StackError::Encode)?;
-    data.push(b'\n');
-    replace(dir, name, &data, MOUNTED)?;
+    write_models(dir, &config)?;
     Ok(removed)
+}
+
+/// Let `organizations` of the installation's tenant use the configured models too. Returns
+/// whether the settings changed; without a model there is nothing to share.
+pub(super) fn share_models(dir: &Path, organizations: &[Uuid]) -> Result<bool, StackError> {
+    let mut config = read_models(dir)?;
+    let Some(model) = config.get_mut("model") else {
+        return Ok(false);
+    };
+    let listed = model["scope"]["organizations"]
+        .as_array_mut()
+        .ok_or(StackError::UnsafeState)?;
+    let before = listed.len();
+    for organization in organizations {
+        let organization = json!(organization);
+        if !listed.contains(&organization) {
+            listed.push(organization);
+        }
+    }
+    let changed = listed.len() != before;
+    if changed {
+        write_models(dir, &config)?;
+    }
+    Ok(changed)
+}
+
+const MODELS: &str = "workspace-models.json";
+
+fn read_models(dir: &Path) -> Result<serde_json::Map<String, Value>, StackError> {
+    let bytes =
+        super::read_limited(&dir.join(MODELS), 64 * 1024)?.ok_or(StackError::UnsafeState)?;
+    serde_json::from_slice(&bytes).map_err(|_| StackError::UnsafeState)
+}
+
+fn write_models(dir: &Path, config: &serde_json::Map<String, Value>) -> Result<(), StackError> {
+    let mut data = serde_json::to_vec_pretty(config).map_err(|_| StackError::Encode)?;
+    data.push(b'\n');
+    replace(dir, MODELS, &data, MOUNTED)
 }
 
 /// Documents reaches the gateway by its service name on the model network; TLS checks the

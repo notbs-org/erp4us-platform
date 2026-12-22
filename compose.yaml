@@ -25,10 +25,6 @@ x-mongo-root: &mongo-root
 x-identity-env: &identity-env
   NABS_IDENTITY_POLICY: /etc/nabs/identity-policy.json
   NABS_ISSUER_JWKS: /etc/nabs/identity/issuer-jwks.json
-x-scope: &scope
-  # The installation's company. Relays publish each company's events on its own tenant
-  # subject; article-nats.conf allows every tenant.
-  NABS_TENANT: &tenant ddcae139-c1e8-47d2-8b48-349cb6f30ce5
 x-owner-health: &owner-health
   # Owner images have bash but no HTTP client; NABS_HEALTH is PORT/PATH.
   test:

@@ -30,9 +30,10 @@ the platform directory. `init` writes everything into `.nabs/` (git-ignored,
 |---|---|
 | `compose.env` (`0600`) | Host, port, listen address and every database, NATS, Keycloak and S3 secret |
 | `admin-password` (`0600`) | First-login password of the Keycloak user `admin` (temporary) |
+| `install.json` (`0600`) | Host, port, listen address, the subject of `admin` and `company`, the random tenant and organization IDs of this installation. Installations made before `init` generated these IDs have no `company` and keep the fixed IDs |
 | `secrets/` | Garage, model gateway and TLS keys, the mail and e-invoice hand-off keys, the Keycloak realm with `admin` |
 | `tls/ca.pem` | Local CA of the site and gateway certificates; its key is not kept (see [Certificates](#certificates)) |
-| `identity-policy.json` | Issuer, the first administrator `admin` (company `ddcae139…`) and `principals_file`, where Registry keeps everyone's roles |
+| `identity-policy.json` | Issuer, the first administrator `admin` and `principals_file`, where Registry keeps everyone's roles |
 | `workspace-models.json`, `mail-analysis.json`, `embedding.json`, `approval.json`, `demo-oidc.json` | Assistant, mail analysis, search embeddings, observer and Workspace sign-in settings |
 
 Files mounted into containers are `0644` inside the private directory because the

@@ -16,7 +16,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::OffsetDateTime;
-use uuid::Uuid;
+use uuid::{Uuid, uuid};
 
 use crate::config::{DeploymentConfig, private};
 
@@ -30,15 +30,12 @@ pub use access::AccessCommand;
 pub use demo::{Applied, DemoReport, demo_data};
 pub use generate::ExpiringCertificate;
 
-/// The installation's company scope; the NATS subjects carry the same tenant.
-pub const TENANT: &str = "ddcae139-c1e8-47d2-8b48-349cb6f30ce5";
-pub const ORGANIZATION: &str = "3e793fb5-75a7-45f6-8f66-45a58fcec674";
 /// The demo's second company (the English machine builder), next to the installation's own in
-/// the same tenant. It sorts after `ORGANIZATION`, so the Workspace offers the installation's
-/// company first.
-pub const DEMO_SECOND_ORGANIZATION: &str = "b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39";
+/// the same tenant. It sorts after every generated organization (see `Company::generate`), so
+/// the Workspace offers the installation's company first.
+const DEMO_SECOND_ORGANIZATION: Uuid = uuid!("b7c41e2a-5d3f-4c8e-9a61-2f0d8e7c5b39");
 /// The demo's third company (the bookstore); it sorts last.
-pub const DEMO_THIRD_ORGANIZATION: &str = "c4d9a3f6-1e27-4b85-b0c3-7a5e2d9f6b14";
+const DEMO_THIRD_ORGANIZATION: Uuid = uuid!("c4d9a3f6-1e27-4b85-b0c3-7a5e2d9f6b14");
 const REALM: &str = "nabs";
 /// The Workspace UI accepts only this client ID.
 const CLIENT: &str = "nabs-workspace";
@@ -122,6 +119,38 @@ impl From<io::Error> for StackError {
     }
 }
 
+/// The installation's company scope; the NATS subjects carry the same tenant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Company {
+    pub tenant: Uuid,
+    pub organization: Uuid,
+}
+
+impl Company {
+    /// The company of every installation from before `init` generated its IDs. Their data
+    /// carries these, so they stay.
+    const SHARED: Self = Self {
+        tenant: uuid!("ddcae139-c1e8-47d2-8b48-349cb6f30ce5"),
+        organization: uuid!("3e793fb5-75a7-45f6-8f66-45a58fcec674"),
+    };
+
+    fn shared() -> Self {
+        Self::SHARED
+    }
+
+    /// New random IDs. The organization starts with 0 to 7, so it sorts before the demo's
+    /// other companies.
+    fn generate() -> Self {
+        let mut organization = Uuid::new_v4().into_bytes();
+        organization[0] &= 0x7f;
+        Self {
+            tenant: Uuid::new_v4(),
+            organization: Uuid::from_bytes(organization),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Install {
@@ -130,6 +159,8 @@ pub struct Install {
     pub port: u16,
     pub listen: IpAddr,
     pub admin_subject: Uuid,
+    #[serde(default = "Company::shared")]
+    pub company: Company,
 }
 
 /// Operator choices for `nabsctl init`; `None` keeps the stored or default value.
@@ -214,6 +245,7 @@ pub fn init(root: &Path, options: &InitOptions) -> Result<InitReport, StackError
             .listen
             .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
         admin_subject: generate::subject(),
+        company: Company::generate(),
     };
     let pending = tempfile::Builder::new()
         .prefix(".stack-")
@@ -921,7 +953,8 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
     generate::keys(&stack.dir)?;
     let (env, provider) = stack.model_provider();
     let model = !model_profiles(&env, provider.as_deref()).is_empty();
-    let assistant_switched_off = generate::model_settings(&stack.dir, model)?;
+    let assistant_switched_off =
+        generate::model_settings(&stack.dir, stack.install.company, model)?;
     let lock = stack.lock()?;
     let backend = options
         .backend

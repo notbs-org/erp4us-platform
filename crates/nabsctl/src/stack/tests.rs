@@ -146,18 +146,18 @@ fn init_writes_a_private_complete_stack_once() {
     };
     assert!(models().get("model").is_none());
     assert_eq!(models()["documents"], "127.0.0.1:8100");
-    assert!(!generate::model_settings(&dir, false).unwrap());
+    assert!(!generate::model_settings(&dir, install.company, false).unwrap());
     // A provider brings the model settings; edits stay.
-    assert!(!generate::model_settings(&dir, true).unwrap());
+    assert!(!generate::model_settings(&dir, install.company, true).unwrap());
     assert_eq!(models()["model"]["routes"]["assistant"], "assistant");
     let mut edited = models();
     edited["model"]["calls_per_minute"] = Value::from(3);
     fs::write(dir.join("workspace-models.json"), edited.to_string()).unwrap();
-    assert!(!generate::model_settings(&dir, true).unwrap());
+    assert!(!generate::model_settings(&dir, install.company, true).unwrap());
     assert_eq!(models()["model"]["calls_per_minute"], 3);
     // Without the provider again they go, once, and the file stays readable by the services.
-    assert!(generate::model_settings(&dir, false).unwrap());
-    assert!(!generate::model_settings(&dir, false).unwrap());
+    assert!(generate::model_settings(&dir, install.company, false).unwrap());
+    assert!(!generate::model_settings(&dir, install.company, false).unwrap());
     assert!(models().get("model").is_none());
     assert_eq!(mode(&dir.join("workspace-models.json")), 0o644);
     assert_eq!(mode(&dir.join("mail-analysis.json")), 0o644);
@@ -276,6 +276,51 @@ fn certificates_are_reported_30_days_before_they_expire_and_renewed_under_a_new_
     assert_eq!(read("tls/site.pem"), own.cert.pem());
     assert_eq!(read("secrets/site.key"), key);
     assert_ne!(read("tls/model-gateway.pem"), gateway);
+}
+
+#[test]
+fn every_installation_has_its_own_company_and_an_older_one_keeps_the_shared_ids() {
+    let companies = [(); 2].map(|()| {
+        let (_parent, root) = root();
+        init(&root, &InitOptions::default()).unwrap();
+        let dir = root.join(STATE);
+        let Install {
+            company,
+            admin_subject,
+            ..
+        } = read_install(&dir).unwrap().unwrap();
+        let json = |name: &str| -> Value {
+            serde_json::from_slice(&fs::read(dir.join(name)).unwrap()).unwrap()
+        };
+        let tenant = company.tenant.to_string();
+        let organization = company.organization.to_string();
+        let policy = json("identity-policy.json");
+        let grant = &policy["principals"][admin_subject.to_string()]["grants"][0];
+        assert_eq!(grant["tenant_id"], tenant);
+        assert_eq!(grant["organization_id"], organization);
+        let approval = json("approval.json");
+        assert_eq!(approval["tenantId"], tenant);
+        assert_eq!(approval["organizationId"], organization);
+        generate::model_settings(&dir, company, true).unwrap();
+        assert_eq!(
+            json("workspace-models.json")["model"]["scope"],
+            serde_json::json!({"tenant": tenant, "organization": organization})
+        );
+        // Running init again keeps the company.
+        init(&root, &InitOptions::default()).unwrap();
+        assert_eq!(read_install(&dir).unwrap().unwrap().company, company);
+
+        // An installation from before the generated IDs has no company in install.json.
+        let mut older = json("install.json");
+        older.as_object_mut().unwrap().remove("company").unwrap();
+        fs::write(dir.join("install.json"), older.to_string()).unwrap();
+        let older = read_install(&dir).unwrap().unwrap().company;
+        assert_eq!(older, Company::SHARED);
+        company
+    });
+    let ids = companies.map(|company| [company.tenant, company.organization]);
+    let distinct: std::collections::BTreeSet<Uuid> = ids.into_iter().flatten().collect();
+    assert_eq!(distinct.len(), 4);
 }
 
 #[test]
@@ -488,6 +533,7 @@ fn keycloak_admin_console_stays_on_loopback_unless_exposed() {
         port: 443,
         listen: "0.0.0.0".parse().unwrap(),
         admin_subject: Uuid::from_u128(1),
+        company: Company::SHARED,
     };
     let [loopback] = &install.admin_endpoints(false)[..] else {
         panic!("one admin endpoint");

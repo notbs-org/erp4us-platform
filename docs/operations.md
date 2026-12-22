@@ -114,15 +114,16 @@ Roles are given by name or ID. The seed loads the open work (blocked and overdue
 
 ## AI provider
 
-Without your own AI provider the assistant is off: no model runs, the assistant says that it is
-off instead of answering, and everything else works (mail is sorted
-by rules, search ranks by keywords). To switch it on, copy
+Without your own AI provider no model runs. To free questions the assistant says that model
+assistance is off; it still prepares fixed requests ("order from quotation SQ-12") and clearly
+labelled files. Everything else works (mail is sorted by rules, search ranks by keywords). To
+connect a model, copy
 `infrastructure/local-services/models.provider.example.yaml` outside Git, then set
 `NABS_MODEL_GATEWAY_CONFIG` (the copy), `NABS_MODEL_PROVIDER_KEY_FILE` (a file with
 the provider key) and `NABS_MODEL_EGRESS_INTERNAL=false` in `compose.env` and run
 `nabsctl up` again with your usual profiles. `nabsctl` then starts the model gateway and adds
 the model settings to `workspace-models.json`; set the prices there and run `nabsctl up`
-once more. Removing `NABS_MODEL_GATEWAY_CONFIG` switches the assistant off again.
+once more. Removing `NABS_MODEL_GATEWAY_CONFIG` switches the model off again.
 
 The deterministic test model (`infrastructure/local-services/models.mock.yaml`) gives
 synthetic answers and is only for tests and development:

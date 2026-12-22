@@ -91,6 +91,7 @@
     "master-data.partner.read",
     "master-data.partner.register",
     "master-data.partner.roles.assign",
+    "master-data.purchase-price.read",
     "master-data.supplier-catalog.import",
     "master-data.supplier-catalog.read",
     "master-data.tag.assign",

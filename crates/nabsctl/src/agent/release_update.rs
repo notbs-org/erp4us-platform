@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use super::{Agent, Change, Operation, Reason, Record, record, unix_ms};
 use crate::{
-    backup, release,
+    backup,
+    docker::free_bytes,
+    release,
     stack::{self, IMAGES, Selection, Stack},
 };
 
@@ -224,23 +226,6 @@ fn git(platform: &Path, args: &[&str]) -> Option<String> {
         .flatten()
 }
 
-fn free_bytes(path: &Path) -> Option<u64> {
-    let output = Command::new("df")
-        .args(["--output=avail", "-B1"])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    String::from_utf8(output.stdout)
-        .ok()?
-        .lines()
-        .nth(1)?
-        .trim()
-        .parse()
-        .ok()
-}
-
 /// The nabsctl published with platform main, checked against its published SHA-256.
 fn download_nabsctl(dir: &Path) -> Option<PathBuf> {
     let bin = dir.join("bin");
@@ -293,15 +278,4 @@ fn nabsctl_update(nabsctl: &Path, root: &Path, platform: &Path) -> bool {
         .arg(platform)
         .arg("update");
     stack::run(command, "update", UPDATE_TIMEOUT).is_ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn free_space_is_read_from_df() {
-        assert!(free_bytes(Path::new("/")).is_some_and(|free| free > 0));
-        assert_eq!(free_bytes(Path::new("/nonexistent/nabs")), None);
-    }
 }

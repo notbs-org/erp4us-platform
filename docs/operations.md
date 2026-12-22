@@ -114,10 +114,10 @@ Roles are given by name or ID. The seed loads the open work (blocked and overdue
 
 ## AI provider
 
-Without your own AI provider no model runs. To free questions the assistant says that model
-assistance is off; it still prepares fixed requests ("order from quotation SQ-12") and clearly
-labelled files. Everything else works (mail is sorted by rules, search ranks by keywords). To
-connect a model, copy
+Without your own AI provider no model runs. The assistant then answers a few fixed questions
+("Which quotations are open?") and prepares fixed requests ("Ship order 42") and clearly labelled
+files; to anything else it says that model assistance is off. Everything else works (mail is
+sorted by rules, search ranks by keywords). To connect a model, copy
 `infrastructure/local-services/models.provider.example.yaml` outside Git, then set
 `NABS_MODEL_GATEWAY_CONFIG` (the copy), `NABS_MODEL_PROVIDER_KEY_FILE` (a file with
 the provider key) and `NABS_MODEL_EGRESS_INTERNAL=false` in `compose.env` and run

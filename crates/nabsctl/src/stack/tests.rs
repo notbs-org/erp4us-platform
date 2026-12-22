@@ -393,6 +393,8 @@ fn every_compose_variable_is_generated() {
             // Set by nabsctl for every Compose call.
             || name == "NABS_DEPLOYMENT_ID"
             || name == "NABS_OPERATOR_UID"
+            || name == "NABS_PROFILES"
+            || name == "COMPOSE_PROFILES"
             || name == "NABS_KEYCLOAK_ADMIN_LISTEN"
             || name == "NABS_PROXY_REVISION"
             || name == "NABS_MODELS_REVISION"

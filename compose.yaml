@@ -841,7 +841,9 @@ services:
       NABS_RESTART_DEPLOYMENT_ID: ${NABS_DEPLOYMENT_ID:?Run nabsctl up}
       NABS_RESTART_AGENT_SOCKET: /run/nabs-agent/agent.sock
       NABS_RESTART_AGENT_UID: ${NABS_OPERATOR_UID:?Run nabsctl up}
-      # GET /v1/version of every service, for the builds in the Workspace version panel.
+      # Every service: its readiness for the system check and its build for the version panel.
+      # A module whose profile is not selected is left out.
+      NABS_PROFILES: ${NABS_PROFILES:-${COMPOSE_PROFILES:-}}
       NABS_VERSION_TARGETS: >-
         master-data=master-data:8080,registry=registry-peer:8096,documents=documents:8100,
         sales=sales:8092,procurement=procurement:8094,inventory=inventory:8093,

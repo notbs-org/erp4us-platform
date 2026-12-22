@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    release,
+    backup, docker, release,
     stack::maintenance::Maintenance,
     stack::{self, IMAGES, Selection, Stack, StackError},
 };
@@ -141,6 +141,7 @@ enum Request {
         target: Target,
     },
     Releases {},
+    Host {},
     Execute {
         dispatch: Dispatch,
     },
@@ -206,6 +207,35 @@ struct Component {
     version: String,
 }
 
+/// What the admin panel shows of the machine; what cannot be read is absent.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+struct Host {
+    disk_free_bytes: Option<u64>,
+    disk_total_bytes: Option<u64>,
+    memory_available_bytes: Option<u64>,
+    memory_total_bytes: Option<u64>,
+    last_backup_at_unix_ms: Option<u64>,
+}
+
+impl Host {
+    fn read(stack: &Stack) -> Self {
+        let disk = docker::storage_dir().map_or_else(|| stack.dir.clone(), PathBuf::from);
+        let meminfo = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        Self {
+            disk_free_bytes: docker::free_bytes(&disk),
+            disk_total_bytes: docker::total_bytes(&disk),
+            memory_available_bytes: docker::memory(&meminfo, "MemAvailable:"),
+            memory_total_bytes: docker::memory(&meminfo, "MemTotal:"),
+            last_backup_at_unix_ms: stack
+                .dir
+                .parent()
+                .and_then(|root| backup::latest(&root.join("backups")))
+                .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+                .and_then(|age| u64::try_from(age.as_millis()).ok()),
+        }
+    }
+}
+
 /// One operation the agent ran, kept for the admin panel.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -226,6 +256,7 @@ enum Reply {
         on: bool,
     },
     Snapshot(Snapshot),
+    Host(Host),
     ReleasePlan(release_update::Plan),
     Releases {
         services: Vec<Release>,
@@ -321,6 +352,7 @@ impl Agent {
                     available_release,
                 })
             }
+            Request::Host {} => Ok(Reply::Host(Host::read(&self.open()?.0))),
             Request::Snapshot { target } => {
                 let subject = self.subject(&target)?;
                 Ok(Reply::Snapshot(subject.snapshot(target.operation)?))

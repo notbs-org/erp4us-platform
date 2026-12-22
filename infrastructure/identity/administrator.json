@@ -117,6 +117,8 @@
     "registry.users.manage",
     "registry.workspace-model.admin",
     "registry.workspace-model.policy.write",
+    "sales.calculation.read",
+    "sales.calculation.write",
     "sales.invoice.export",
     "sales.invoice.issue",
     "sales.invoice.read",

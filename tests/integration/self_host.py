@@ -8,7 +8,7 @@ Usage:
   self_host.py --nabsctl PATH [--backend DIR] --ui DIR
       On a disposable Docker host: start the core with the Backend images pinned in
       images.lock (or built from --backend) and the UI built from its checkout, then
-        (a) find the Keycloak console only on the loopback admin port, sign in through
+        (a) find the Keycloak console and master realm only on the loopback admin port, sign in through
             the real Keycloak login form with the generated administrator
             (authorization code + PKCE, as the Workspace does) and call the owners with
             that access token through the TLS proxy,
@@ -479,13 +479,16 @@ def prove(nabsctl, stack):
     if set(config) != {"issuer", "clientId", "workspaceOrigin", "workspaceAssistant"}:
         raise RuntimeError(f"The core Workspace needs sign-in settings without purchasing reminders: {config!r}")
 
-    status, _, _ = site.request("GET", "/admin/master/console/")
-    if status != 404:
-        raise RuntimeError(f"The Workspace address must not serve the Keycloak console: HTTP {status}")
+    for path in ("/admin/master/console/", "/realms/master/.well-known/openid-configuration",
+                 "/realms/nabs/../master/.well-known/openid-configuration",
+                 "/realms/nabs/..%2fmaster/.well-known/openid-configuration"):
+        status, _, _ = site.request("GET", path)
+        if status != 404:
+            raise RuntimeError(f"The Workspace address must not serve Keycloak's administration: {path} HTTP {status}")
     status, headers, _ = Site(stack / "tls/ca.pem", 8444).request("GET", "/admin/master/console/")
     if status != 200 and not (status == 302 and headers.get("location", "").startswith(f"https://{HOST}:8444/")):
         raise RuntimeError(f"The Keycloak console must answer on the loopback admin port: HTTP {status}")
-    print("    Keycloak console only on the loopback admin port, not on the Workspace address", flush=True)
+    print("    Keycloak console and master realm only on the loopback admin port, not on the Workspace address", flush=True)
 
     password = (stack / "admin-password").read_text().strip()
     token, changed = sign_in(site, "admin", password)

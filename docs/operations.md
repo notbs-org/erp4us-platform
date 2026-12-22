@@ -51,8 +51,8 @@ ports, and `up` prints the administration endpoints and whether they are exposed
 `compose -- ARGS` runs any Compose subcommand, e.g. `nabsctl compose -- logs keycloak`.
 
 Users sign in through Keycloak at `https://HOST/` and are signed out after 2 hours without
-activity, at the latest after 12 hours (set on every start by `identity-setup`). The Keycloak administration console is
-not served there: it is at `https://HOST:8444/admin/`, published on 127.0.0.1 only (user
+activity, at the latest after 12 hours (set on every start by `identity-setup`). The Keycloak administration console and the
+master realm are not served there: the console is at `https://HOST:8444/admin/`, published on 127.0.0.1 only (user
 `admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `compose.env`). From another machine, open
 an SSH tunnel (`ssh -L 8444:127.0.0.1:8444 SERVER`) and let HOST resolve to 127.0.0.1 there.
 `nabsctl up --expose-keycloak-admin` publishes it on the listen address instead; `update`

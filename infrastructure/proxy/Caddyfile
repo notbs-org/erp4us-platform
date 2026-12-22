@@ -62,7 +62,7 @@
 				}
 				respond `{"reason":"maintenance"}` 503
 			}
-			@login path /realms/* /resources/*
+			@login path /realms/nabs /realms/nabs/* /resources/*
 			reverse_proxy @login keycloak:8080
 			@shell path /administration/system /local-access /auth/callback /demo-oidc.json /brand/* /media/* /*.js /*.css /*.ico
 			reverse_proxy @shell ui:8080
@@ -94,13 +94,13 @@
 			reverse_proxy registry-peer:8096
 		}
 
-		# Keycloak: login pages and OIDC endpoints. Its administration console is served only
-		# on the admin port below.
-		@identity path /realms/* /resources/* /.well-known/oauth-authorization-server/realms/*
+		# Keycloak: login pages and OIDC endpoints of the installation's realm. The
+		# administration console and the master realm are served only on the admin port below.
+		@identity path /realms/nabs /realms/nabs/* /resources/* /.well-known/oauth-authorization-server/realms/nabs
 		handle @identity {
 			reverse_proxy keycloak:8080
 		}
-		@keycloak_admin path /admin /admin/*
+		@keycloak_admin path /admin /admin/* /realms /realms/*
 		handle @keycloak_admin {
 			respond 404
 		}

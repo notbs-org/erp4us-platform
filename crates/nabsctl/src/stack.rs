@@ -848,6 +848,22 @@ impl Stack {
             .map(|path| self.platform.join(path))
     }
 
+    /// Service, ID and status of the stack's containers, one per line; empty if unknown.
+    fn containers(&self) -> String {
+        Command::new("docker")
+            .args(["ps", "--all", "--filter"])
+            .arg(format!("label=com.docker.compose.project={}", self.project))
+            .args([
+                "--format",
+                "{{.Label \"com.docker.compose.service\"}}\t{{.ID}}\t{{.Status}}",
+            ])
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .unwrap_or_default()
+    }
+
     /// Whether the stack has containers, running or stopped.
     fn has_containers(&self, selection: &Selection) -> Result<bool, StackError> {
         let output = self
@@ -903,9 +919,19 @@ fn checkout(path: &Path, marker: &str, repository: &'static str) -> Result<PathB
 
 /// Run a Compose command with its output shown to the operator on standard error.
 pub(crate) fn run(
+    command: Command,
+    operation: &'static str,
+    timeout: Duration,
+) -> Result<(), StackError> {
+    run_watched(command, operation, timeout, || {})
+}
+
+/// The same, calling `watch` every second while the command runs.
+fn run_watched(
     mut command: Command,
     operation: &'static str,
     timeout: Duration,
+    mut watch: impl FnMut(),
 ) -> Result<(), StackError> {
     #[cfg(unix)]
     {
@@ -922,6 +948,7 @@ pub(crate) fn run(
             kind => StackError::Io(kind),
         })?;
     let started = Instant::now();
+    let mut watched = started;
     loop {
         if let Some(status) = child.try_wait()? {
             return match status.success() {
@@ -933,6 +960,10 @@ pub(crate) fn run(
             crate::docker::kill_process_group(&mut child)?;
             child.wait()?;
             return Err(StackError::Timeout(operation));
+        }
+        if watched.elapsed() >= Duration::from_secs(1) {
+            watch();
+            watched = Instant::now();
         }
         sleep(Duration::from_millis(100));
     }
@@ -1099,10 +1130,18 @@ impl Stack {
         let timeout = Duration::from_secs(wait_timeout.saturating_add(300));
         command.args(args);
         if recreate {
-            command
-                .arg("--force-recreate")
-                .args(self.services_except_proxy(selection)?);
-            run(command, "up", timeout)?;
+            let services = self.services_except_proxy(selection)?;
+            command.arg("--force-recreate").args(&services);
+            let before: BTreeMap<_, _> = maintenance::containers(&self.containers())
+                .filter(|(service, ..)| services.iter().any(|name| name == service))
+                .map(|(service, id, _)| (service.to_owned(), id.to_owned()))
+                .collect();
+            switch.step(maintenance::Step::Services, false);
+            run_watched(command, "up", timeout, || {
+                let mut states = maintenance::service_states(&self.containers(), &before);
+                states.remove("proxy");
+                switch.services(states);
+            })?;
             // Reconcile the proxy last, without forcing a restart on every release.
             command = self.compose(selection);
             command.args(args).args(["--no-deps", "proxy"]);
@@ -1135,7 +1174,11 @@ pub fn update(root: &Path, platform: &Path, wait_timeout: u64) -> Result<UpdateR
     {
         return apply_update(&stack, wait_timeout);
     }
-    let hold = maintenance::Update::begin(&stack, format!("uid:{}", operator_uid()))?;
+    let hold = maintenance::Update::begin(
+        &stack,
+        format!("uid:{}", operator_uid()),
+        &[maintenance::Step::Download, maintenance::Step::Services],
+    )?;
     let result = apply_update(&stack, wait_timeout);
     hold.finish(result.as_ref().err().map(
         |_| "Update failed. Check the installation. / Update fehlgeschlagen. Installation prüfen.",
@@ -1207,7 +1250,11 @@ pub fn renew_certificates(
     let stack = Stack::open(root, platform)?;
     let selection = stack.selection()?;
     let containers = stack.has_containers(&selection)?;
-    let hold = maintenance::Update::begin(&stack, format!("uid:{}", operator_uid()))?;
+    let hold = maintenance::Update::begin(
+        &stack,
+        format!("uid:{}", operator_uid()),
+        &[maintenance::Step::Services],
+    )?;
     let result = generate::renew(&stack.dir, &stack.install.host).and_then(|own| {
         if containers {
             stack.start_selected(&selection, wait_timeout, true)?;

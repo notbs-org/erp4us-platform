@@ -37,7 +37,7 @@ fn update_owns_access_through_recovery_and_respects_a_manual_hold() {
     let (_parent, root) = deployment();
     let stack = Stack::open(&root, Path::new(PLATFORM)).unwrap();
     let switch = Maintenance::open(&stack).unwrap();
-    let begin = || Update::begin(&stack, "operator".into()).unwrap();
+    let begin = || Update::begin(&stack, "operator".into(), &[]).unwrap();
     let update = begin();
     assert!(switch.status().unwrap().is_some());
     assert!(switch.lock().is_err());

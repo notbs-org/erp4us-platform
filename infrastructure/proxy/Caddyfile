@@ -36,6 +36,18 @@
 			}
 			respond `{"on":false}`
 		}
+		# The steps of a running update, for the maintenance page.
+		route /maintenance-progress.json {
+			header Cache-Control no-store
+			header Content-Type application/json
+			root * /run/maintenance
+			@running file /progress.json
+			handle @running {
+				rewrite * /progress.json
+				file_server
+			}
+			respond `{}`
+		}
 		route @paused {
 			# Sign-in, session and System still require the usual owner-side grants.
 			@system path /v1/session /v1/admin/application-health /v1/admin/runtime /v1/admin/services /v1/admin/service-releases /v1/admin/maintenance /v1/admin/release-updates:preview /v1/admin/release-updates:execute /v1/admin/service-updates:preview /v1/admin/service-updates:execute /v1/admin/service-restarts:preview /v1/admin/service-restarts:execute

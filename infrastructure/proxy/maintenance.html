@@ -67,6 +67,7 @@
     download: ['Download the new version', 'Neue Version laden'],
     services: ['Restart the services', 'Dienste neu starten'],
   };
+  const previous = ['Load the previous version', 'Vorherige Version laden'];
   const stateNames = {
     waiting: ['waiting', 'wartet'],
     starting: ['starting, checks data', 'startet, prüft Daten'],
@@ -110,7 +111,7 @@
     $('#steps').replaceChildren(...steps.filter(name => stepNames[name]).map(name => {
       const index = steps.indexOf(name);
       const count = name === 'services' && index === at && states.length ? `${ready} / ${states.length}` : undefined;
-      return row(index < at ? 'done' : index === at ? 'now' : 'next', say(stepNames[name]), count);
+      return row(index < at ? 'done' : index === at ? 'now' : 'next', say(rollback && name === 'download' ? previous : stepNames[name]), count);
     }));
     const rows = Object.keys(serviceNames).filter(name => services[name])
       .map(name => row(kinds[services[name]], say(serviceNames[name]), say(stateNames[services[name]])));

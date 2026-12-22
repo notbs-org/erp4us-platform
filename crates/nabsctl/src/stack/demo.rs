@@ -27,7 +27,8 @@ use crate::config::DeploymentConfig;
 
 use super::{
     AccessCommand, DEMO_SECOND_ORGANIZATION, DEMO_THIRD_ORGANIZATION, Stack, StackError, access,
-    generate::random_hex, run,
+    generate::{self, random_hex},
+    run, start_profiles,
 };
 
 const SEED_IN_IMAGE: &str = "master-data:/opt/nabs/seed/.";
@@ -35,6 +36,8 @@ const RUNNER: &str = "infrastructure/seed/run_seed.py";
 /// Exit status of the seed when the company already has data of its own.
 const NOT_EMPTY: i32 = 3;
 const USERS_FILE_LIMIT: u64 = 64 * 1024;
+/// Seconds to wait for the services after sharing the models.
+const START_TIMEOUT: u64 = 600;
 const PASSWORD_LIMIT: u64 = 1024;
 /// The shortest password of every user but the public demo account.
 const PASSWORD_MIN: usize = 12;
@@ -56,6 +59,8 @@ fn demo_companies(own: Uuid) -> [(&'static str, Uuid); 3] {
 pub struct DemoReport {
     /// `loaded` or `already_loaded`.
     pub state: String,
+    /// The configured AI models now also answer in the demo's other companies.
+    pub models_shared: bool,
     /// The seed's summary of the first company, with `companies` listing each loaded one.
     pub seed: Value,
     pub roles: Vec<Applied>,
@@ -311,8 +316,15 @@ pub fn demo_data(
         }
         None => (Vec::new(), Vec::new()),
     };
+    // One model configuration and one budget for all demo companies; the list survives `reset`.
+    let models_shared = generate::share_models(&stack.dir, &others)?;
+    if models_shared {
+        // Registry reads the list when it starts.
+        start_profiles(&stack, &selection.profiles, START_TIMEOUT)?;
+    }
     Ok(DemoReport {
         state,
+        models_shared,
         seed,
         roles,
         users,

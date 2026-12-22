@@ -16,7 +16,7 @@
 
 services:
   nabs-init:
-    image: ghcr.io/notbs-org/nabs-init:3f98b678a9e62677877b867a1a997d16e7eba484@sha256:2f95effa658416e5e74a584549ece875c70737a662a2a0464e341362fee9f8fc
+    image: ghcr.io/notbs-org/nabs-init:bb747ba87db75fda0f251ff666d77c09c1c3210e@sha256:e1f1517a4737cac37cc42d27e2b7b6f24384bf633fdb647300ab22869ccf992b
     restart: "no"
     read_only: true
     cap_drop:
@@ -580,7 +580,7 @@ services:
     - identity-keys:/etc/nabs/identity:ro
     - config-master-data-run-nabs:/run/nabs:ro
     - config-master-data-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-master-data:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:ad8f58aebda4c1f347248cafd35cc03ce6768b45689d2f4541ee8e47595076f7
+    image: ghcr.io/notbs-org/runtime-master-data:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:843eb9c7614834b8ed7cf2aebd36f33d8e01c6665d99d7a650bd12b0381848ce
     restart: unless-stopped
     networks:
     - default
@@ -633,7 +633,7 @@ services:
     - identity-keys:/etc/nabs/identity:ro
     - config-documents-run-nabs:/run/nabs:ro
     - config-documents-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-documents:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:23d0dafa4cb8b6a263c85ac33943198b72ce429bd8f1e264b6059e95bfb5e60c
+    image: ghcr.io/notbs-org/runtime-documents:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:e95c8e5edd2ca3e6a32d62ca247fcaf7cc587138274efee671caedc9f03b26bf
     restart: unless-stopped
     networks:
     - default
@@ -691,7 +691,7 @@ services:
   documents-relay:
     volumes:
     - config-documents-relay-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-documents:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:23d0dafa4cb8b6a263c85ac33943198b72ce429bd8f1e264b6059e95bfb5e60c
+    image: ghcr.io/notbs-org/runtime-documents:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:e95c8e5edd2ca3e6a32d62ca247fcaf7cc587138274efee671caedc9f03b26bf
     command:
     - relay
     restart: unless-stopped
@@ -718,7 +718,7 @@ services:
         condition: service_completed_successfully
   delivery-init:
     restart: "no"
-    image: ghcr.io/notbs-org/runtime-article-delivery:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:ac0643fa402f31e04d1987e4b5ab459dae7d8107dcd7d86f9bb101b05ec10b24
+    image: ghcr.io/notbs-org/runtime-article-delivery:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:a27678673ec73f11943588d48ed7a93359cbc77f8ad4a11b64760bfb8c78cffc
     command:
     - init
     environment:
@@ -744,7 +744,7 @@ services:
   article-relay:
     volumes:
     - config-article-relay-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-article-delivery:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:ac0643fa402f31e04d1987e4b5ab459dae7d8107dcd7d86f9bb101b05ec10b24
+    image: ghcr.io/notbs-org/runtime-article-delivery:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:a27678673ec73f11943588d48ed7a93359cbc77f8ad4a11b64760bfb8c78cffc
     command:
     - relay
     restart: unless-stopped
@@ -773,7 +773,7 @@ services:
   article-receipts:
     volumes:
     - config-article-receipts-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-article-delivery:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:ac0643fa402f31e04d1987e4b5ab459dae7d8107dcd7d86f9bb101b05ec10b24
+    image: ghcr.io/notbs-org/runtime-article-delivery:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:a27678673ec73f11943588d48ed7a93359cbc77f8ad4a11b64760bfb8c78cffc
     command:
     - consumer
     restart: unless-stopped
@@ -859,7 +859,7 @@ services:
     - config-registry-run-nabs:/run/nabs:ro
     - registry-ledger:/var/lib/nabs
     - config-registry-opt-nabs:/opt/nabs:ro
-    image: ghcr.io/notbs-org/runtime-registry:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:0bfe914467e2d856c429845bcadf1e1d87f9797dd5641b60afdd174ea4601785
+    image: ghcr.io/notbs-org/runtime-registry:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:5e2c450aea3bfc99eea98bc26a479f8c3113169b143fb67a347f2e4498b24553
     network_mode: service:registry-peer
     restart: unless-stopped
     environment:
@@ -909,7 +909,7 @@ services:
   ui:
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/workspace-ui:cb8a816f5c07e2a42e5050f87d2f015248142acb@sha256:e2b781a790052023c1c5137712dc33031def1b89eeb4e7675d69b20f2a43fbcf
+    image: ghcr.io/notbs-org/workspace-ui:ffe821bf90b68a5551875e413e9e4189207c9687@sha256:84a02e074cf55ba5bbab12634b59fe1ae7c572a536c489945aaaf0d71fcb98f0
     restart: unless-stopped
     tmpfs:
     - /tmp:uid=101,gid=101,mode=0700
@@ -964,7 +964,7 @@ services:
     - config-sales-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-sales:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:81d00fbd87a95ec4d09287138cb30aee9fda38ad818a4b59340850242ed9858c
+    image: ghcr.io/notbs-org/runtime-sales:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:eb2136a5bbbe7ecd72393e15c507e15427646af08a8ba4b825cb84519a6420fa
     restart: unless-stopped
     environment:
       SALES_MONGODB_URI: mongodb://sales_app:[[SALES_DB_PASSWORD]]@mongo:27017/sales?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority
@@ -1002,7 +1002,7 @@ services:
     - config-sales-relay-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-sales:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:81d00fbd87a95ec4d09287138cb30aee9fda38ad818a4b59340850242ed9858c
+    image: ghcr.io/notbs-org/runtime-sales:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:eb2136a5bbbe7ecd72393e15c507e15427646af08a8ba4b825cb84519a6420fa
     command:
     - relay
     restart: unless-stopped
@@ -1029,7 +1029,7 @@ services:
     restart: "no"
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-sales:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:81d00fbd87a95ec4d09287138cb30aee9fda38ad818a4b59340850242ed9858c
+    image: ghcr.io/notbs-org/runtime-sales:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:eb2136a5bbbe7ecd72393e15c507e15427646af08a8ba4b825cb84519a6420fa
     command:
     - provision-shipments
     environment:
@@ -1055,7 +1055,7 @@ services:
     - config-sales-shipments-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-sales:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:81d00fbd87a95ec4d09287138cb30aee9fda38ad818a4b59340850242ed9858c
+    image: ghcr.io/notbs-org/runtime-sales:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:eb2136a5bbbe7ecd72393e15c507e15427646af08a8ba4b825cb84519a6420fa
     command:
     - consume-shipments
     restart: unless-stopped
@@ -1087,7 +1087,7 @@ services:
     - config-procurement-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-procurement:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:93299921af08a6b5ed0cea071eb6fe1e8488c5a0f97b213a7428418f1ac1b424
+    image: ghcr.io/notbs-org/runtime-procurement:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:5ccaad106da26f3f6e51f4586357c44ef9c9471665552e4b78c0156755a9d65a
     command:
     - serve
     restart: unless-stopped
@@ -1130,7 +1130,7 @@ services:
     restart: "no"
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-procurement:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:93299921af08a6b5ed0cea071eb6fe1e8488c5a0f97b213a7428418f1ac1b424
+    image: ghcr.io/notbs-org/runtime-procurement:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:5ccaad106da26f3f6e51f4586357c44ef9c9471665552e4b78c0156755a9d65a
     command:
     - provision-consumer
     environment:
@@ -1156,7 +1156,7 @@ services:
     - config-procurement-relay-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-procurement:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:93299921af08a6b5ed0cea071eb6fe1e8488c5a0f97b213a7428418f1ac1b424
+    image: ghcr.io/notbs-org/runtime-procurement:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:5ccaad106da26f3f6e51f4586357c44ef9c9471665552e4b78c0156755a9d65a
     command:
     - relay
     restart: unless-stopped
@@ -1184,7 +1184,7 @@ services:
     - config-procurement-purchase-receipts-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-procurement:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:93299921af08a6b5ed0cea071eb6fe1e8488c5a0f97b213a7428418f1ac1b424
+    image: ghcr.io/notbs-org/runtime-procurement:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:5ccaad106da26f3f6e51f4586357c44ef9c9471665552e4b78c0156755a9d65a
     command:
     - consume-purchase-receipts
     restart: unless-stopped
@@ -1215,7 +1215,7 @@ services:
     - config-inventory-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     command:
     - serve
     restart: unless-stopped
@@ -1257,7 +1257,7 @@ services:
     restart: "no"
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     entrypoint:
     - /bin/sh
     - /opt/nabs/run.sh
@@ -1281,7 +1281,7 @@ services:
     restart: "no"
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     command:
     - provision-consumer
     environment:
@@ -1307,7 +1307,7 @@ services:
     - config-inventory-worker-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     command:
     - consume
     restart: unless-stopped
@@ -1335,7 +1335,7 @@ services:
     - config-inventory-purchase-worker-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     command:
     - consume-purchase-orders
     restart: unless-stopped
@@ -1363,7 +1363,7 @@ services:
     - config-inventory-purchase-relay-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-inventory:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:5e6b2c16cb8d6e62e5f4fb1995247b753ef0ddbf7fcd087c35690caeef0f4e9e
+    image: ghcr.io/notbs-org/runtime-inventory:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:16375568cad5a66775bddadee61858f489a7c5461e51662fd06a11e9cbdb230b
     command:
     - relay-purchase-receipts
     restart: unless-stopped
@@ -1394,7 +1394,7 @@ services:
     - config-manufacturing-opt-nabs:/opt/nabs:ro
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/runtime-manufacturing:2df9a9af7fce866944a8e3d8e2c1bf359378eb85@sha256:319038a96cfb747d410c6baa8e489316d61f3e8f0fe3a1edabe028ccf8e8a1a5
+    image: ghcr.io/notbs-org/runtime-manufacturing:fadfe250a6d08e71d59215d8bef7a9707deb5afd@sha256:b749a777feea9ba427c56798953241ad532a0f7b080094c3c588a64c9b1feb5f
     restart: unless-stopped
     environment:
       MANUFACTURING_MONGODB_URI: mongodb://manufacturing_app:[[MANUFACTURING_DB_PASSWORD]]@mongo:27017/manufacturing?replicaSet=nabs&serverSelectionTimeoutMS=3000&w=majority

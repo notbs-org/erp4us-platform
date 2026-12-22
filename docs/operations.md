@@ -11,8 +11,9 @@ and one-command backups.
 
 ## Ground rules
 
-- Linux amd64, Docker Engine + Compose plugin, a local Unix-socket daemon. Use
-  one daemon and one Compose project name for the life of an installation.
+- Linux amd64, Docker Engine 24 or newer with the Compose plugin 2.22 or newer, a local
+  Unix-socket daemon, 8 GiB RAM and 20 GB of free disk space. `nabsctl init` warns about what
+  is missing. Use one daemon and one Compose project name for the life of an installation.
 - Images are pulled by the digests in `images.lock`; a normal install needs no build. Only the proxy
   publishes ports, on loopback unless `init --listen` says otherwise.
 - Keep `.nabs/` (generated credentials, TLS keys) private (mode `0700`/`0600`),
@@ -306,7 +307,7 @@ Errors go to stderr as text or, with `--output json`, as `{code, message}`; chec
 
 | Command | Purpose |
 |---|---|
-| `version`, `doctor` | CLI version; check config, Compose plugin and `/var/run/docker.sock`. |
+| `version`, `doctor` | CLI version; check config, the Docker and Compose versions and `/var/run/docker.sock`. |
 | `init [--host NAME] [--port PORT] [--listen ADDR] [--disposable] [--dry-run]` | Create `deployment.json` (deployment ID) and the stack secrets in `stack/`. |
 | `up [--profile …] [--build-from DIR --ui-from DIR] [--wait-timeout 600]`, `down [--volumes]`, `compose -- ARGS` | Run the self-hosted stack (see above). |
 | `update [--wait-timeout 600]` | Bring the installation to this platform checkout. |

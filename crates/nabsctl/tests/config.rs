@@ -179,6 +179,50 @@ fn doctor_uses_the_local_daemon_and_redacts_process_output() {
 }
 
 #[test]
+fn init_warns_and_doctor_refuses_when_docker_or_compose_is_too_old() {
+    let (parent, root) = target();
+    let docker = parent.path().join("docker");
+    fs::write(
+        &docker,
+        "#!/bin/sh\n\
+         case \"$1 $2 $3\" in\n\
+           'compose version --short') echo \"$COMPOSE\" ;;\n\
+           '--host unix:///var/run/docker.sock version') echo \"$ENGINE\" ;;\n\
+           *) exit 2 ;;\n\
+         esac\n",
+    )
+    .unwrap();
+    fs::set_permissions(docker, fs::Permissions::from_mode(0o700)).unwrap();
+    let with = |args: &[&str], compose: &str, engine: &str| {
+        cli(&root)
+            .args(args)
+            .env("PATH", parent.path())
+            .env("COMPOSE", compose)
+            .env("ENGINE", engine)
+            .output()
+            .unwrap()
+    };
+    let warned = |output: Output, text: &str| {
+        result(output)["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning.as_str().unwrap().contains(text))
+    };
+    let plan = with(&["init", "--dry-run"], "2.21.0", "24.0.7");
+    assert!(warned(plan, "Docker Compose 2.21.0 is too old"));
+    // The old engine does not stop init; a later one finds nothing to do.
+    let created = with(&["init"], "2.22.0", "23.0.6");
+    assert!(warned(created, "Docker Engine 23.0.6 is too old"));
+    let again = result(with(&["init"], "2.22.0", "23.0.6"));
+    assert_eq!(again["warnings"], serde_json::json!([]));
+
+    failure(with(&["doctor"], "2.21.0", "24.0.7"), 9, "compose_too_old");
+    failure(with(&["doctor"], "2.22.0", "23.0.6"), 9, "docker_too_old");
+    result(with(&["doctor"], "v2.30.1", "29.1.0"));
+}
+
+#[test]
 fn reset_works_only_on_deployments_created_disposable() {
     let (_parent, root) = target();
     result(run(&root, &["init"]));

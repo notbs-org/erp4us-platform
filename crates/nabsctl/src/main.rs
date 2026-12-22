@@ -2,7 +2,7 @@ use std::{ffi::OsString, io, net::IpAddr, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use nabsctl::backup::{self, BackupError};
-use nabsctl::config::{Channel, ConfigError, DeploymentConfig, Profile};
+use nabsctl::config::{Channel, ConfigError, DeploymentConfig, InitAction, Profile};
 use nabsctl::docker::{self, ProbeError};
 use nabsctl::stack::maintenance;
 use nabsctl::stack::{self, AccessCommand, InitOptions, StackError, StackProfile, UpOptions};
@@ -39,7 +39,8 @@ enum Output {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Initialize the deployment and generate every secret and certificate of the stack.
+    /// Initialize the deployment and generate every secret and certificate of the stack. Warns
+    /// when this host lacks what the stack needs.
     Init {
         #[arg(long)]
         dry_run: bool,
@@ -162,7 +163,8 @@ enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
-    /// Check local configuration, Compose and Docker access without changing services.
+    /// Check local configuration, the Docker and Compose versions and Docker access without
+    /// changing services.
     Doctor,
     /// Print the nabsctl version.
     Version,
@@ -287,6 +289,8 @@ impl CliError {
             Self::Config(_) => ("invalid_config", 6),
             Self::Probe(ProbeError::DockerMissing) => ("docker_missing", 9),
             Self::Probe(ProbeError::ComposeUnavailable) => ("compose_unavailable", 9),
+            Self::Probe(ProbeError::ComposeTooOld(_)) => ("compose_too_old", 9),
+            Self::Probe(ProbeError::EngineTooOld(_)) => ("docker_too_old", 9),
             Self::Probe(ProbeError::DaemonUnavailable) => ("docker_daemon_unavailable", 9),
             Self::Probe(ProbeError::Timeout) => ("docker_timeout", 9),
             Self::Probe(ProbeError::Io(_)) => ("docker_io", 9),
@@ -629,8 +633,26 @@ fn run(
                 result.profile.as_str(),
                 result.channel.as_str(),
             );
+            // Warnings only: init itself needs no Docker, so the host can be prepared later.
+            let warnings = if matches!(result.action, InitAction::Unchanged) {
+                Vec::new()
+            } else {
+                docker::missing_requirements()
+            };
+            let warned: String = warnings
+                .iter()
+                .map(|warning| format!("\nWARNING: {warning}"))
+                .collect();
+            let mut json = serde_json::json!({
+                "action": result.action,
+                "profile": result.profile,
+                "channel": result.channel,
+                "deployment_id": result.deployment_id,
+                "disposable": result.disposable,
+                "warnings": warnings,
+            });
             if dry_run {
-                return write_result(output, &result, format_args!("{summary}"));
+                return write_result(output, &json, format_args!("{summary}{warned}"));
             }
             let stack = stack::init(
                 root,
@@ -641,18 +663,12 @@ fn run(
                     admin_password: None,
                 },
             )?;
+            json["stack"] = serde_json::to_value(&stack).map_err(|_| StackError::Encode)?;
             write_result(
                 output,
-                &serde_json::json!({
-                    "action": result.action,
-                    "profile": result.profile,
-                    "channel": result.channel,
-                    "deployment_id": result.deployment_id,
-                    "disposable": result.disposable,
-                    "stack": &stack,
-                }),
+                &json,
                 format_args!(
-                    "{summary}\nStack secrets and certificates {} in {}\nNext: nabsctl up, then open {}",
+                    "{summary}\nStack secrets and certificates {} in {}{warned}\nNext: nabsctl up, then open {}",
                     stack.action,
                     stack.directory.display(),
                     stack.url,

@@ -201,6 +201,13 @@ event streams, object storage, identity keys, managed grants and the Registry le
 `backup.json` with the SHA-256 of every file. Copy the directory off the host.
 `nabsctl backup verify DIR` checks the files against `backup.json` without Docker.
 
+Quotations, order confirmations, delivery notes, invoices with their e-invoice and purchase orders
+are stored as they were issued, in the databases the backup holds; no update changes them. The
+first update to a release with this feature renders everything issued before once more and keeps
+that from then on. If your own copy of an older document differs, for example because it printed a
+time of day with the validity, the copy you sent counts. Quotations are valid through the whole day
+they name: older ones that ended earlier that day now last until its end.
+
 `nabsctl --root NEW backup restore DIR` restores into an empty deployment: it verifies the
 bundle, requires the platform checkout to have the same `images.lock` (check out the
 matching release first, then `update`), creates `NEW` if needed, refuses an existing

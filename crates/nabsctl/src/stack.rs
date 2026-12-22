@@ -748,6 +748,7 @@ impl Stack {
             // Diagnostics checks the host agent's deployment and user.
             .env("NABS_DEPLOYMENT_ID", self.deployment_id.to_string())
             .env("NABS_OPERATOR_UID", operator_uid().to_string())
+            .env("NABS_PROFILES", selection.profiles.join(","))
             .env("NABS_PROXY_REVISION", hex::encode(proxy.finalize()))
             .env("NABS_WORKSPACE_CONFIG", self.workspace_config(selection))
             .env(

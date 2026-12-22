@@ -12,7 +12,7 @@ use std::{
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use serde::{Deserialize, Serialize};
@@ -291,6 +291,19 @@ pub fn create(root: &Path, platform: &Path) -> Result<BackupReport, BackupError>
     })
 }
 
+/// When the newest complete bundle in this folder was made: `backup.json` is written last.
+pub(crate) fn latest(backups: &Path) -> Option<SystemTime> {
+    fs::read_dir(backups)
+        .ok()?
+        .filter_map(|bundle| {
+            fs::metadata(bundle.ok()?.path().join(MANIFEST))
+                .ok()?
+                .modified()
+                .ok()
+        })
+        .max()
+}
+
 /// Check that the bundle is complete and unchanged; reads files only, never Docker.
 pub fn verify(bundle: &Path) -> Result<Manifest, BackupError> {
     let mut data = Vec::new();
@@ -439,6 +452,22 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn the_latest_backup_is_the_newest_complete_one() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(latest(&dir.path().join("backups")), None);
+        // Stopped halfway: archives without the manifest.
+        fs::create_dir(dir.path().join("20261216T120000Z")).unwrap();
+        assert_eq!(latest(dir.path()), None);
+        let made = SystemTime::UNIX_EPOCH + Duration::from_secs(1_765_800_000);
+        for (name, at) in [("older", made - Duration::from_secs(60)), ("newer", made)] {
+            fs::create_dir(dir.path().join(name)).unwrap();
+            let manifest = File::create(dir.path().join(name).join(MANIFEST)).unwrap();
+            manifest.set_modified(at).unwrap();
+        }
+        assert_eq!(latest(dir.path()), Some(made));
     }
 
     #[test]

@@ -66,14 +66,7 @@ pub fn missing_requirements() -> Vec<String> {
     let mut missing = Vec::new();
     match probe_local() {
         Ok(()) => {
-            let storage = probe(&[
-                "--host",
-                LOCAL_HOST,
-                "info",
-                "--format",
-                "{{.DockerRootDir}}",
-            ]);
-            if let Ok(Some(dir)) = storage {
+            if let Some(dir) = storage_dir() {
                 missing.extend(low_disk(&dir, free_bytes(Path::new(&dir))));
             }
         }
@@ -82,6 +75,18 @@ pub fn missing_requirements() -> Vec<String> {
     let meminfo = fs::read_to_string("/proc/meminfo").unwrap_or_default();
     missing.extend(low_memory(&meminfo));
     missing
+}
+
+/// Where Docker keeps images and data.
+pub(crate) fn storage_dir() -> Option<String> {
+    probe(&[
+        "--host",
+        LOCAL_HOST,
+        "info",
+        "--format",
+        "{{.DockerRootDir}}",
+    ])
+    .ok()?
 }
 
 fn low_disk(dir: &str, free: Option<u64>) -> Option<String> {
@@ -93,16 +98,21 @@ fn low_disk(dir: &str, free: Option<u64>) -> Option<String> {
     })
 }
 
-/// The kernel and firmware keep part of the installed memory, so a host with 8 GiB reports less.
-fn low_memory(meminfo: &str) -> Option<String> {
+/// One line of /proc/meminfo in bytes.
+pub(crate) fn memory(meminfo: &str, name: &str) -> Option<u64> {
     let kib: u64 = meminfo
         .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))?
+        .find_map(|line| line.strip_prefix(name))?
         .split_whitespace()
         .next()?
         .parse()
         .ok()?;
-    let bytes = kib * 1024;
+    Some(kib * 1024)
+}
+
+/// The kernel and firmware keep part of the installed memory, so a host with 8 GiB reports less.
+fn low_memory(meminfo: &str) -> Option<String> {
+    let bytes = memory(meminfo, "MemTotal:")?;
     (bytes < (MIN_MEMORY_GIB - 1) * GIB).then(|| {
         format!(
             "this host has {:.1} GiB of memory; {MIN_MEMORY_GIB} GiB are recommended",
@@ -125,8 +135,16 @@ fn older(version: &str, minimum: (u32, u32)) -> bool {
 }
 
 pub(crate) fn free_bytes(path: &Path) -> Option<u64> {
+    df("avail", path)
+}
+
+pub(crate) fn total_bytes(path: &Path) -> Option<u64> {
+    df("size", path)
+}
+
+fn df(column: &str, path: &Path) -> Option<u64> {
     let output = Command::new("df")
-        .args(["--output=avail", "-B1"])
+        .args([&format!("--output={column}"), "-B1"])
         .arg(path)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

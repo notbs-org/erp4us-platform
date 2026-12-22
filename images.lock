@@ -14,8 +14,8 @@ procurement=ghcr.io/notbs-org/runtime-procurement:b228f82488c3b9581c5b61f868dfac
 inventory=ghcr.io/notbs-org/runtime-inventory:b228f82488c3b9581c5b61f868dfac55aa0ed58a@sha256:86bba24b94c05cbb44f8b65aa347999d2ded90a49e8032a83c0de8d9561054b9
 manufacturing=ghcr.io/notbs-org/runtime-manufacturing:b228f82488c3b9581c5b61f868dfac55aa0ed58a@sha256:185d741d20133b942ff9466eceede38abc9a4846ea3fd80beefa2476077c8f02
 diagnostics=ghcr.io/notbs-org/runtime-diagnostics:b228f82488c3b9581c5b61f868dfac55aa0ed58a@sha256:b0f489ae95c6216a81dff130d7de8b920bb7d71b42a958e571fa30accf9fd470
-# Workspace UI: ghcr.io/notbs-org/workspace-ui from ui f4524b6 (publish-workspace-ui)
-ui=ghcr.io/notbs-org/workspace-ui:f4524b61aebb1c2e7e705b9077fdf2211ee89c8b@sha256:0d2eb31b0eb0cf209989a0a3881ea6138c47ebbf21973405ac67e33563bb3199
+# Workspace UI: ghcr.io/notbs-org/workspace-ui from ui 9bc57a3 (publish-workspace-ui)
+ui=ghcr.io/notbs-org/workspace-ui:9bc57a3e49394c27ab0a86d4a63ccce02a17ee21@sha256:901632be05d5556924ad37d86cec14ca395d3b4011cc8b0f25f4545b33d40db1
 # Keycloak 26.8.2 with the reviewed Guava patch, built by .github/workflows/preview-identity-image.yml.
 keycloak=ghcr.io/notbs-org/preview-keycloak:src-c5c063b781caa933@sha256:341249183013f4d163b63526afdee3e9e569352b3aa7ceafa18e6f171308ec5e
 # Init service of deploy/compose.yaml (Coolify, Portainer), built by .github/workflows/init-image.yml

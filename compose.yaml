@@ -230,13 +230,15 @@ services:
         condition: service_healthy
 
   identity-setup:
-    # Creates or updates Registry's user-management client in the realm on every start.
+    # Creates or updates Registry's Keycloak clients in the realm on every start.
     <<: *python
     command: ["python", "-B", "/opt/nabs/setup_realm.py"]
     environment:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       USERS_CLIENT_SECRET: ${KEYCLOAK_USERS_CLIENT_SECRET:?Run nabsctl update}
+      # The audience of the tokens for people's own AI programs (MCP).
+      NABS_ORIGIN: ${NABS_ORIGIN:?Run nabsctl init}
     volumes:
       - ./infrastructure/identity/setup_realm.py:/opt/nabs/setup_realm.py:ro
     depends_on:

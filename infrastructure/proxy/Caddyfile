@@ -40,7 +40,7 @@
 			# Sign-in, session and System still require the usual owner-side grants.
 			@system path /v1/session /v1/admin/application-health /v1/admin/runtime /v1/admin/services /v1/admin/service-releases /v1/admin/maintenance /v1/admin/release-updates:preview /v1/admin/release-updates:execute /v1/admin/service-updates:preview /v1/admin/service-updates:execute /v1/admin/service-restarts:preview /v1/admin/service-restarts:execute
 			reverse_proxy @system ui:8080
-			@api path_regexp ^/(v[0-9]+|api)(/|$)
+			@api path_regexp ^/(v[0-9]+|api|mcp)(/|$)
 			handle @api {
 				header {
 					Cache-Control no-store
@@ -66,9 +66,25 @@
 			}
 		}
 
+		# People's own AI programs (MCP): the endpoint of each company and where a program
+		# learns how to sign in. Registry also registers the programs, at the address
+		# Keycloak names: only for sign-in on the person's own computer, read-only.
+		@mcp path /mcp/* /.well-known/oauth-protected-resource/mcp/*
+		handle @mcp {
+			reverse_proxy registry-peer:8096
+		}
+		@mcp_programs {
+			method POST
+			path /realms/nabs/clients-registrations/openid-connect
+		}
+		handle @mcp_programs {
+			rewrite * /mcp/programs
+			reverse_proxy registry-peer:8096
+		}
+
 		# Keycloak: login pages and OIDC endpoints. Its administration console is served only
 		# on the admin port below.
-		@identity path /realms/* /resources/*
+		@identity path /realms/* /resources/* /.well-known/oauth-authorization-server/realms/*
 		handle @identity {
 			reverse_proxy keycloak:8080
 		}
@@ -105,7 +121,7 @@
 			}
 			respond 204
 		}
-		@registry path /v1/workspace/* /v1/admin/workspace-models /v1/admin/workspace-models/* /v1/admin/workspace-model-health /v1/registry/* /v1/admin/permissions /v1/admin/roles /v1/admin/roles/* /v1/admin/users /v1/admin/users/* /v1/admin/api-accesses /v1/admin/api-accesses/*
+		@registry path /v1/workspace/* /v1/admin/workspace-models /v1/admin/workspace-models/* /v1/admin/workspace-model-health /v1/registry/* /v1/admin/permissions /v1/admin/roles /v1/admin/roles/* /v1/admin/users /v1/admin/users/* /v1/admin/api-accesses /v1/admin/api-accesses/* /v1/admin/mcp-access
 		handle @registry {
 			reverse_proxy registry-peer:8096
 		}

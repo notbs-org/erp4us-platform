@@ -4,10 +4,15 @@ Creates or updates the confidential client `nabs-users` in the `nabs` realm with
 secret from compose.env and the `kc-admin-api` client scope, gives its service account
 only the realm-management roles that user management needs (view-users, manage-users,
 view-events, and view-clients, manage-clients for the API accesses of other systems), adds the client scope
-`nabs-api-access` with the NABS audience to the realm's default scopes for new clients, records sign-in events for "last sign-in" and sets the sign-in session times
-(signed out after 2 hours without activity, at the latest after 12 hours). New and existing installations take this same path, and running it
+`nabs-api-access` with the NABS audience to the realm's default scopes for new clients, adds what people's own
+AI programs (MCP) need: the client scope `nabs-mcp`, whose tokens are valid only at
+NABS_ORIGIN/mcp, and the client `nabs-mcp`, with which Registry exchanges such a token for one
+the owners accept; records sign-in events for "last sign-in" and sets the sign-in session times
+(signed out after 2 hours without activity, at the latest after 12 hours) and shows the
+sign-in pages in the browser's language (German or English). New and existing installations take this same path, and running it
 again changes nothing. Signs in with the bootstrap Keycloak administrator.
-Environment: KEYCLOAK_URL, KEYCLOAK_ADMIN_PASSWORD, USERS_CLIENT_SECRET. Prints no secret.
+Environment: KEYCLOAK_URL, KEYCLOAK_ADMIN_PASSWORD, USERS_CLIENT_SECRET, NABS_ORIGIN. Prints no
+secret.
 
 With `--public-demo` (from `nabsctl demo-data`, only on a disposable deployment) it instead
 reads {"username", "password", "policy"} or {"username": null} from standard input. With a
@@ -42,6 +47,9 @@ API_ACCESS_SCOPE = {
         "config": {"included.custom.audience": "nabs", "access.token.claim": "true",
                    "id.token.claim": "false"}}],
 }
+# Registry registers people's AI programs as public clients with this scope and without the API
+# access scope above: their tokens open the read-only MCP endpoint and nothing else.
+MCP = "nabs-mcp"
 SECRET = os.environ["USERS_CLIENT_SECRET"].strip()
 DEADLINE = time.monotonic() + int(os.environ.get("WAIT_SECONDS", "300"))
 EVENTS_KEPT_SECONDS = 365 * 24 * 60 * 60
@@ -49,6 +57,8 @@ STANDARD = {"passwordPolicy": "length(12) and notUsername", "loginTheme": "nabs-
 DEMO_THEME = "nabs-demo-v1"
 DEMO_ATTRIBUTES = ("nabsPublicDemoUsername", "nabsPublicDemoPassword")
 SESSION = {"ssoSessionIdleTimeout": 2 * 60 * 60, "ssoSessionMaxLifespan": 12 * 60 * 60}
+# The sign-in pages, and above all what a person allows an AI program, in the browser's language.
+LANGUAGES = {"internationalizationEnabled": True, "supportedLocales": ["de", "en"], "defaultLocale": "en"}
 
 
 def call(method, path, token=None, body=None, form=None):
@@ -71,6 +81,55 @@ def admin_token():
     return call("POST", "/realms/master/protocol/openid-connect/token", form={
         "grant_type": "password", "client_id": "admin-cli", "username": "admin",
         "password": os.environ["KEYCLOAK_ADMIN_PASSWORD"]})["access_token"]
+
+
+def mcp_scope(origin):
+    def audience(name, key, value):
+        return {"name": name, "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+                "config": {key: value, "access.token.claim": "true", "id.token.claim": "false",
+                           "introspection.token.claim": "true"}}
+    return {
+        "name": MCP, "protocol": "openid-connect",
+        "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "true",
+                       "consent.screen.text": "${nabsMcpConsent}"},
+        "protocolMappers": [
+            audience("MCP endpoint", "included.custom.audience", origin + "/mcp"),
+            # Keycloak exchanges a token only for a client in its audience.
+            audience("Token exchange", "included.client.audience", MCP)],
+    }
+
+
+def setup_mcp(token, scopes):
+    admin = f"/admin/realms/{REALM}"
+    wanted = {"clientId": MCP, "name": "Not Another Business System MCP endpoint",
+              "protocol": "openid-connect", "enabled": True, "publicClient": False,
+              "standardFlowEnabled": False, "implicitFlowEnabled": False,
+              "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False,
+              "fullScopeAllowed": False, "clientAuthenticatorType": "client-secret",
+              "attributes": {"standard.token.exchange.enabled": "true"}}
+    found = call("GET", f"{admin}/clients?clientId={MCP}", token)
+    if not found:
+        # Keycloak generates its secret; Registry reads it with its own client.
+        call("POST", f"{admin}/clients", token, wanted)
+    elif any(found[0].get(key) != value for key, value in wanted.items() if key != "attributes") \
+            or found[0].get("attributes", {}).get("standard.token.exchange.enabled") != "true":
+        call("PUT", f"{admin}/clients/{found[0]['id']}", token,
+             {**found[0], **wanted, "attributes": {**found[0].get("attributes", {}), **wanted["attributes"]}})
+
+    scope = mcp_scope(os.environ["NABS_ORIGIN"].rstrip("/"))
+    current = next((item for item in scopes if item["name"] == MCP), None)
+    if current is None:
+        call("POST", f"{admin}/client-scopes", token, scope)
+        return
+    # The address may have changed since: the audience follows it.
+    mappers = {item["name"]: item for item in current.get("protocolMappers", [])}
+    for mapper in scope["protocolMappers"]:
+        held = mappers.get(mapper["name"])
+        models = f"{admin}/client-scopes/{current['id']}/protocol-mappers/models"
+        if held is None:
+            call("POST", models, token, mapper)
+        elif {key: held["config"].get(key) for key in mapper["config"]} != mapper["config"]:
+            call("PUT", f"{models}/{held['id']}", token, {**held, "config": mapper["config"]})
 
 
 def setup(token):
@@ -105,6 +164,8 @@ def setup(token):
     if access not in {scope["id"] for scope in call("GET", f"{admin}/default-default-client-scopes", token)}:
         call("PUT", f"{admin}/default-default-client-scopes/{access}", token)
 
+    setup_mcp(token, scopes)
+
     account = call("GET", f"{admin}/clients/{client}/service-account-user", token)["id"]
     management = call("GET", f"{admin}/clients?clientId=realm-management", token)[0]["id"]
     roles = [call("GET", f"{admin}/clients/{management}/roles/{name}", token) for name in ROLES]
@@ -120,6 +181,8 @@ def setup(token):
     realm = call("GET", admin, token)
     if any(realm.get(key) != value for key, value in SESSION.items()):
         call("PUT", admin, token, SESSION)
+    if not realm.get("internationalizationEnabled"):
+        call("PUT", admin, token, LANGUAGES)
 
     events = call("GET", f"{admin}/events/config", token)
     types = set(events.get("enabledEventTypes") or [])
@@ -170,4 +233,4 @@ while True:
             sys.exit(f"Keycloak realm not set up: {type(error).__name__}"
                      f"{f' HTTP {error.code}' if isinstance(error, urllib.error.HTTPError) else ''}")
         time.sleep(3)
-print(f"Keycloak client {CLIENT} ready with {', '.join(ROLES)}; sessions idle 2 h, max 12 h")
+print(f"Keycloak clients {CLIENT} and {MCP} ready; {CLIENT} with {', '.join(ROLES)}; sessions idle 2 h, max 12 h")

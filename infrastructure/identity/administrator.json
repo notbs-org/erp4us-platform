@@ -111,6 +111,7 @@
     "procurement.supplier-quote-draft.read",
     "procurement.supplier-quote-draft.write",
     "procurement.tag.assign",
+    "registry.mcp.manage",
     "registry.observer.discover",
     "registry.observer.manage",
     "registry.users.manage",

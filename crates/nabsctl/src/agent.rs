@@ -141,6 +141,7 @@ enum Request {
         target: Target,
     },
     Releases {},
+    Host {},
     Execute {
         dispatch: Dispatch,
     },
@@ -255,6 +256,7 @@ enum Reply {
         on: bool,
     },
     Snapshot(Snapshot),
+    Host(Host),
     ReleasePlan(release_update::Plan),
     Releases {
         services: Vec<Release>,
@@ -264,7 +266,6 @@ enum Reply {
         available_release: Option<String>,
         whats_new: Vec<release::Notes>,
         components: Vec<Component>,
-        host: Host,
     },
     Progress {
         state: &'static str,
@@ -347,11 +348,11 @@ impl Agent {
                         available_release.as_deref(),
                     ),
                     components: components(&stack, &selection),
-                    host: Host::read(&stack),
                     release: installed,
                     available_release,
                 })
             }
+            Request::Host {} => Ok(Reply::Host(Host::read(&self.open()?.0))),
             Request::Snapshot { target } => {
                 let subject = self.subject(&target)?;
                 Ok(Reply::Snapshot(subject.snapshot(target.operation)?))

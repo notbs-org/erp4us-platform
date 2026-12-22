@@ -679,6 +679,35 @@ def renewed(nabsctl, root):
         raise RuntimeError("The proxy still serves a certificate of the old CA")
 
 
+def finished_run(call):
+    """A workshop's day in one step: something whose parts are in stock is built, reported and booked."""
+    warehouse = call.ok(200, "GET", "/v1/inventory/warehouses?limit=1")["rows"][0]["id"]
+    location = call.ok(200, "GET", f"/v1/inventory/warehouses/{warehouse}/locations?limit=1")["rows"][0]["id"]
+    for bom in call.ok(200, "GET", "/v1/manufacturing/boms?status=released&limit=50")["items"]:
+        needs = call.ok(200, "GET", f"/v1/procurement/material-needs?sku={bom['sku']}"
+                                    f"&product_revision={bom['revision']}&quantity=1")
+        for build in needs["builds"]:
+            detail = call.ok(200, "GET", f"/v1/manufacturing/boms/{build['sku']}/{build['product_revision']}")
+            if not build["ready"] or detail["source"] != "authored":
+                continue
+            run = uuid4()
+            posting = f"/v1/inventory/stock-runs/{run}/posting"
+            call.ok(201, "POST", f"/v1/manufacturing/stock-runs/{run}/completion", {
+                "sku": build["sku"], "revision": build["product_revision"], "bom_version": detail["version"],
+                "warehouse_id": warehouse, "location_id": location, "unit": "EA",
+                "planned_output": "1", "good_output": "1", "unexplained_shortfall": "0",
+                "inputs": [{"sku": line["sku"], "revision": line.get("revision"), "quantity": str(line["pieces"])}
+                           for line in detail["lines"]]})
+            posted, again = call.ok(201, "POST", posting), call.ok(200, "POST", posting)
+            moved = {movement["sku"] for movement in posted["movements"]}
+            if (posted["posting_id"] != again["posting_id"]
+                    or moved != {build["sku"], *(line["sku"] for line in detail["lines"])}):
+                raise RuntimeError(f"A finished run is booked once, with every part: {posted!r:.400}")
+            print(f"    finished run: 1 {build['name']} from {len(detail['lines'])} parts, stock booked", flush=True)
+            return
+    raise RuntimeError("The demo company should have something whose parts are in stock")
+
+
 def demo(nabsctl, root):
     """Demo data, a user from an operator file and one reset (the deployment is disposable)."""
     base = [nabsctl, "--root", root, "--platform-dir", PLATFORM, "--output", "json"]
@@ -791,6 +820,9 @@ def demo(nabsctl, root):
         # The pinned seed's counts, so the log shows what the demo contains.
         history = {key: value for key, value in seed["history"].items() if isinstance(value, (int, float))}
         print(f"    demo history: {json.dumps(history, sort_keys=True)}", flush=True)
+    # Services from before the net material needs cannot tell what is ready to build.
+    if call("GET", "/v1/manufacturing/stock-runs?limit=1")[0] == 200:
+        finished_run(call)
     status, _ = call("POST", "/v1/admin/users", {"first_name": "No", "last_name": "Body",
                                                  "email": "no.body@example.com", "roles": []})
     if status != 403:

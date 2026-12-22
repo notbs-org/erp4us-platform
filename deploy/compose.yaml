@@ -77,7 +77,7 @@ services:
     - --file
     - config-identity-setup-opt-nabs/setup_realm.py=platform:infrastructure/identity/setup_realm.py
     - --env
-    - config-identity-setup-opt-nabs=KEYCLOAK_ADMIN_PASSWORD,KEYCLOAK_USERS_CLIENT_SECRET
+    - config-identity-setup-opt-nabs=KEYCLOAK_ADMIN_PASSWORD,KEYCLOAK_USERS_CLIENT_SECRET,NABS_ORIGIN
     - --file
     - config-master-data-etc-nabs/identity-policy.json=stack:identity-policy.json
     - --file
@@ -553,7 +553,8 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_ADMIN_PASSWORD: '[[KEYCLOAK_ADMIN_PASSWORD]]'
       USERS_CLIENT_SECRET: '[[KEYCLOAK_USERS_CLIENT_SECRET]]'
-      NABS_EXPAND: KEYCLOAK_ADMIN_PASSWORD USERS_CLIENT_SECRET
+      NABS_ORIGIN: '[[NABS_ORIGIN]]'
+      NABS_EXPAND: KEYCLOAK_ADMIN_PASSWORD NABS_ORIGIN USERS_CLIENT_SECRET
     user: 65532:65532
     <<:
       read_only: true

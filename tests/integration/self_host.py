@@ -24,6 +24,9 @@ Usage:
             change its roles and see the change apply, refuse to disable the last
             administrator, then remove the user; and the same with `nabsctl user` and
             `nabsctl role`.
+        (h) after (f): connect a program over MCP as a person does: refused until an
+            administrator switches it on, registration, sign-in with PKCE and consent, a
+            read tool, the two kinds of tokens refused at each other's place, disconnected.
         (e) before (d): with the diagnostics profile and `nabsctl agent`, list the service
             releases, restart Master Data and let an update to a broken image roll back,
             all through the admin API.
@@ -108,7 +111,7 @@ class Site:
 
 def relative(url):
     parts = urlsplit(url)
-    if parts.hostname != HOST:
+    if parts.hostname not in (None, HOST):  # the consent page posts to a path of the same host
         raise RuntimeError(f"Unexpected redirect host in {url}")
     return parts.path + ("?" + parts.query if parts.query else "")
 
@@ -318,6 +321,92 @@ def users_and_roles(stack, call, article):
     api_accesses(stack, call, article, effect)
 
 
+def own_ai_program(stack, call, token, password):
+    """A person's own AI program over MCP, from switched off to disconnected."""
+    status, switch = call("GET", "/v1/admin/mcp-access")
+    if status == 404:
+        print("(h) MCP: the pinned Registry does not offer it yet; skipped", flush=True)
+        return
+    if (status, switch) != (200, {"enabled": False}):
+        raise RuntimeError(f"MCP access must be off by default: HTTP {status} {switch!r:.200}")
+    site = Site(stack / "tls/ca.pem")
+    site_json = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    back = "http://127.0.0.1:45671/callback"
+    register = ("POST", "/realms/nabs/clients-registrations/openid-connect",
+                json.dumps({"client_name": "Stack test", "client_uri": "https://program.example",
+                            "redirect_uris": [back]}), site_json)
+    if site.request(*register)[0] != 403:
+        raise RuntimeError("A program must not register while MCP access is off")
+    call.ok(200, "PUT", "/v1/admin/mcp-access", {"enabled": True})
+    address = relative(call.ok(200, "GET", "/v1/workspace/mcp")["address"])
+
+    def rpc(bearer, method, params=None):
+        status, headers, data = site.request(
+            "POST", address, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                                         "params": params or {}}),
+            {**site_json, **({"Authorization": "Bearer " + bearer} if bearer else {})})
+        return status, headers, data
+
+    status, headers, _ = rpc(None, "tools/list")
+    challenge = re.search(r'resource_metadata="([^"]+)".*scope="nabs-mcp"',
+                          headers.get("www-authenticate", ""))
+    if status != 401 or not challenge:
+        raise RuntimeError(f"MCP without a token: HTTP {status} {headers}")
+    metadata = json.loads(site.request("GET", relative(challenge.group(1)))[2])
+    if not metadata["resource"].endswith(address):
+        raise RuntimeError(f"Unexpected resource metadata {metadata}")
+    status, _, data = site.request("GET", "/.well-known/oauth-authorization-server/realms/nabs")
+    if status != 200 or json.loads(data)["issuer"] != metadata["authorization_servers"][0]:
+        raise RuntimeError(f"Authorization server metadata: HTTP {status}")
+    client = json.loads(site.request(*register)[2])["client_id"]
+
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    query = urlencode({"client_id": client, "redirect_uri": back, "response_type": "code",
+                       "scope": "nabs-mcp offline_access", "state": "s", "code_challenge": challenge,
+                       "code_challenge_method": "S256", "resource": metadata["resource"]})
+    form_headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    _, _, page = site.request("GET", f"/realms/nabs/protocol/openid-connect/auth?{query}")
+    status, headers, page = site.request("POST", form(page.decode()), urlencode(
+        {"username": "admin", "password": password}), form_headers)
+    if status == 302 and not headers["location"].startswith(back):
+        status, headers, page = site.request("GET", relative(headers["location"]))
+    if status != 200 or b"Stack test" not in page:
+        raise RuntimeError(f"Keycloak did not ask for consent: HTTP {status}")
+    code = re.search(rb'name="code" value="([^"]+)"', page)
+    status, headers, _ = site.request("POST", form(page.decode()), urlencode(
+        {"accept": "Yes", **({"code": code.group(1).decode()} if code else {})}), form_headers)
+    if status != 302 or not headers["location"].startswith(back):
+        raise RuntimeError(f"No authorization code after consent: HTTP {status}")
+    code = parse_qs(urlsplit(headers["location"]).query)["code"][0]
+    status, _, data = site.request("POST", "/realms/nabs/protocol/openid-connect/token", urlencode(
+        {"grant_type": "authorization_code", "client_id": client, "code": code,
+         "redirect_uri": back, "code_verifier": verifier}), form_headers)
+    program = json.loads(data)["access_token"]
+
+    names = {tool["name"] for tool in json.loads(rpc(program, "tools/list")[2])["result"]["tools"]}
+    inside = {"purchase_proposal", "active_users", "ai_spend", "quotation_calculation",
+              "similar_calculations", "calculation_changes"}
+    if "article_search" not in names or names & inside:
+        raise RuntimeError(f"Unexpected MCP tools: {sorted(names)}")
+    result = json.loads(rpc(program, "tools/call", {"name": "article_search", "arguments": {}})[2])
+    if not result["result"]["structuredContent"]["data"]["total"]:
+        raise RuntimeError(f"article_search over MCP found nothing: {result!r:.300}")
+    if Api(site, program)("GET", "/v1/articles?limit=1")[0] != 401:
+        raise RuntimeError("An API accepted a program's token")
+    if rpc(token, "tools/list")[0] != 401:
+        raise RuntimeError("The MCP endpoint accepted an API token")
+    connected = call.ok(200, "GET", "/v1/workspace/mcp")["programs"]
+    if [(row["id"], row["name"]) for row in connected] != [(client, "Stack test")]:
+        raise RuntimeError(f"Unexpected connected programs: {connected}")
+    call.ok(204, "DELETE", f"/v1/workspace/mcp/programs/{client}")
+    if rpc(program, "tools/list")[0] != 401:
+        raise RuntimeError("A disconnected program can still read")
+    call.ok(200, "PUT", "/v1/admin/mcp-access", {"enabled": False})
+    print("(h) MCP: off by default, registered, signed in with consent, read with the person's "
+          "rights, tokens kept apart, disconnected", flush=True)
+
+
 def api_accesses(stack, call, article, effect):
     """API accesses through the proxy: create, sign in with client credentials, rotate, delete."""
     call.ok(200, "GET", "/v1/admin/api-accesses")
@@ -417,6 +506,7 @@ def prove(nabsctl, stack):
     if call.ok(200, "GET", layout) != {"revision": 1, "columns": columns}:
         raise RuntimeError("A stale edit replaced the saved article columns")
     users_and_roles(stack, call, article["id"])
+    own_ai_program(stack, call, token, changed)
     command_line(nabsctl, stack)
 
     answer = call.ok(200, "POST", "/v1/workspace/goals",

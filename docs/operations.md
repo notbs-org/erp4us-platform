@@ -72,6 +72,16 @@ secret is shown once; rotate or delete the access there. Such a system asks
 `https://<host>/realms/nabs/protocol/openid-connect/token` for a token
 (`grant_type=client_credentials`); see `docs/api-access.md` in core.
 
+People can read with **their own AI program** over the Model Context Protocol (MCP). It is off until
+an administrator switches it on per company (Administration → Companies): what a program reads
+goes to the model set up in that program, not to the [AI provider](#ai-provider) configured here. Each
+person then finds the address `https://<host>/mcp/<tenant>/<organization>` in the account menu under
+**Own AI programs** and disconnects programs there. `identity-setup` creates the Keycloak client scope
+and the client `nabs-mcp` on every start; `nabsctl update` is enough for existing installations.
+Programs whose sign-in returns to a web address rather than to the person's own computer cannot
+connect. With the installation's own certificate, the program must trust `.nabs/stack/tls/ca.pem`.
+Registry logs each call as `mcp_tool_called` with the person, program and tool, without contents.
+
 For the first administrator and for scripts, the same works on the command line while
 the stack runs: `nabsctl user add --email E --first-name F --last-name L --role purchasing`
 (prints the first password once), `nabsctl user remove --email E`, `nabsctl user list` and

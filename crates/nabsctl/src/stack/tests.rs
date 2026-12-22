@@ -460,7 +460,9 @@ fn keycloak_admin_console_stays_on_loopback_unless_exposed() {
     let compose = include_str!("../../../../compose.yaml");
     assert!(compose.contains("\"${NABS_KEYCLOAK_ADMIN_LISTEN:-127.0.0.1}:8444:8444\""));
     let caddy = include_str!("../../../../infrastructure/proxy/Caddyfile");
-    assert!(caddy.contains("@identity path /realms/* /resources/*\n"));
+    assert!(caddy.contains(
+        "@identity path /realms/* /resources/* /.well-known/oauth-authorization-server/realms/*\n"
+    ));
 }
 
 #[test]

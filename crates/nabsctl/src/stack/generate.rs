@@ -178,7 +178,12 @@ pub(super) struct Refreshed {
 
 /// Keep the original sign-in file usable by older Workspace images on rollback.
 /// Different mount names make Compose recreate the UI when purchasing changes.
-pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Result<(), StackError> {
+/// A `disposable` deployment is a demo: there a guided flow may fill in and save by itself.
+pub(super) fn workspace_config(
+    dir: &Path,
+    selection: &super::Selection,
+    disposable: bool,
+) -> Result<(), StackError> {
     let path = dir.join("demo-oidc.json");
     if !fs::symlink_metadata(&path)?.is_file() {
         return Err(StackError::UnsafeState);
@@ -194,6 +199,11 @@ pub(super) fn workspace_config(dir: &Path, selection: &super::Selection) -> Resu
         config.entry("workspaceAttention").or_insert(json!(true));
     } else {
         config.remove("workspaceAttention");
+    }
+    if disposable {
+        config.insert("workspaceDemo".to_owned(), json!(true));
+    } else {
+        config.remove("workspaceDemo");
     }
     let data = serde_json::to_vec(&config).map_err(|_| StackError::Encode)?;
     if data.len() > 4096 {

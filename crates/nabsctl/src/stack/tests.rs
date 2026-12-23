@@ -375,7 +375,7 @@ fn workspace_settings_follow_the_profile_and_keep_rollback_sign_in() {
         serde_json::from_slice(&config).unwrap()
     };
     let original = read(&selection);
-    generate::workspace_config(&stack.dir, &selection).unwrap();
+    generate::workspace_config(&stack.dir, &selection, false).unwrap();
     let core = read(&selection);
     assert_eq!(
         core.as_object().unwrap().keys().collect::<Vec<_>>(),
@@ -387,11 +387,16 @@ fn workspace_settings_follow_the_profile_and_keep_rollback_sign_in() {
         ]
     );
     selection.profiles.push("purchasing".to_owned());
-    generate::workspace_config(&stack.dir, &selection).unwrap();
+    generate::workspace_config(&stack.dir, &selection, false).unwrap();
     let purchasing = read(&selection);
     assert_eq!(purchasing["issuer"], original["issuer"]);
     assert_eq!(purchasing["workspaceAttention"], true);
     assert_eq!(purchasing.as_object().unwrap().len(), 5);
+    // Only a throwaway demo lets guided flows save by themselves.
+    generate::workspace_config(&stack.dir, &selection, true).unwrap();
+    assert_eq!(read(&selection)["workspaceDemo"], true);
+    generate::workspace_config(&stack.dir, &selection, false).unwrap();
+    assert_eq!(read(&selection), purchasing);
     let mut previous = selection.clone();
     previous
         .images

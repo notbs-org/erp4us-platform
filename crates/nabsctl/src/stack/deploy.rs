@@ -272,7 +272,7 @@ pub fn run(
         expose_keycloak_admin: false,
         release: None,
     };
-    generate::workspace_config(&dir, &selection)?;
+    generate::workspace_config(&dir, &selection, false)?;
     // The deploy file has no model: the assistant is off rather than answering from a test model.
     generate::model_settings(&dir, install.company, false)?;
     let maintenance = dir.join("maintenance");

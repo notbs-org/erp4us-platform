@@ -5,5 +5,6 @@
   "sales-order": {"host": "sales", "port": 8092, "path": "/v1/sales/orders/{id}", "attach_path": "/v1/sales/orders/{id}/document-attach-check"},
   "sales-invoice": {"host": "sales", "port": 8092, "path": "/v1/sales/invoices/{id}"},
   "order-purchase-order": {"host": "procurement", "port": 8094, "path": "/v1/procurement/order-purchase-orders/{id}", "attach_path": "/v1/procurement/order-purchase-orders/{id}/document-attach-check"},
+  "delivered-unit": {"host": "inventory", "port": 8093, "path": "/v1/inventory/instances/{id}", "attach_path": "/v1/inventory/instances/{id}/document-attach-check"},
   "company-profile": {"host": "master-data", "port": 8080, "path": "/v1/company-profile/{id}", "attach_path": "/v1/company-profile/{id}/document-attach-check"}
 }

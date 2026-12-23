@@ -4,19 +4,19 @@
 # fallback builds it (--build-from / --ui-from). Third-party images are pinned in
 # compose.yaml itself.
 #
-# Backend images: ghcr.io/notbs-org/runtime-NAME, one set from core 8e2f862 (publish-runtime-images)
-master-data=ghcr.io/notbs-org/runtime-master-data:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:8df0ba815e69a1c0d76ba7a58e8c4244aa384e717185f88d4f622d65421c38a5
-registry=ghcr.io/notbs-org/runtime-registry:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:91e0f8a01036311381fe90779f5b1801aef942fed1dcbadf96242236215041f6
-documents=ghcr.io/notbs-org/runtime-documents:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:6016fd363fc47f6e91bbacada4198838c65d57d294581f9400eab9f87a6ffce3
-article-delivery=ghcr.io/notbs-org/runtime-article-delivery:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:22fbb3b2eb92eba3bfacc881a6363fe639afdb438401b27e1749fdef1b94cf1e
-sales=ghcr.io/notbs-org/runtime-sales:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:f1515aa1cc3dabc5e8c106c26f46e1861b855e9385f4c950c27d810401e01556
-procurement=ghcr.io/notbs-org/runtime-procurement:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:eec24ab783c45f4efbaf995362731b56954e095a77641ddf1fca7ac668892f1c
-inventory=ghcr.io/notbs-org/runtime-inventory:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:eefdef85669ecfc3e40754df6d9a48fd9173651488c18a58a544519b3b51c8c0
-manufacturing=ghcr.io/notbs-org/runtime-manufacturing:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:bf11281f3224366934246a8127519abc32aad477488af024f11a10072b3631be
-diagnostics=ghcr.io/notbs-org/runtime-diagnostics:8e2f862b1ad6b86942e74ca982eb9d7c1de1bfa2@sha256:7d58fc9608c7d7ebbacc719bb45532c6364df0740eaaf1e77d6be5a9a34866dd
-# Workspace UI: ghcr.io/notbs-org/workspace-ui from ui a3202fa (publish-workspace-ui)
-ui=ghcr.io/notbs-org/workspace-ui:a3202faed8d5897e57e511a38c3a6d3503b3e3ac@sha256:b8dc042a936b076acb0c00dea6bad02ea58cf7744b88efd3634632037454472a
+# Backend images: ghcr.io/notbs-org/runtime-NAME, one set from core 1f039f2 (publish-runtime-images)
+master-data=ghcr.io/notbs-org/runtime-master-data:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:de12048670deaa8387fb22af45edf49d2b76ed10bcffd44f24e1e9ee4d427a50
+registry=ghcr.io/notbs-org/runtime-registry:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:d11e9907676cb36a33b88fca299ad21505fc8f91502d968481ad7cba9bc64de2
+documents=ghcr.io/notbs-org/runtime-documents:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:f13ab1d70861f21f624a27a6d42e031ab5e886c164c4421e2ac5f03a2717dfda
+article-delivery=ghcr.io/notbs-org/runtime-article-delivery:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:2f7a85dfedb9c59c7ff7dd03f9b00fc2389f0c5c4054b4d7f6a00059816c260d
+sales=ghcr.io/notbs-org/runtime-sales:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:4ff70526f71376c4471db6815f0deb9cd3e1bdb0a7a1f83e02b8cdca2288db5d
+procurement=ghcr.io/notbs-org/runtime-procurement:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:ca08a7cd64c4ef4e148ced69d9df2351f61f55af82c1b450b7c10c6fa3264a60
+inventory=ghcr.io/notbs-org/runtime-inventory:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:344580e82849fad1c589d2770750ec482d4cd23a34f960abd2dd9737af3cf4ba
+manufacturing=ghcr.io/notbs-org/runtime-manufacturing:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:25fd9e1035eddf390537728891bdf06085becc28ffbd995727ba2dbd6632f4d1
+diagnostics=ghcr.io/notbs-org/runtime-diagnostics:1f039f229f402557f5ef1a40e230c59f7c5743f6@sha256:ccd1113218a761742883bb58514250b1ec1707873c73622c87cd622f677f9075
+# Workspace UI: ghcr.io/notbs-org/workspace-ui from ui 4f98c5d (publish-workspace-ui)
+ui=ghcr.io/notbs-org/workspace-ui:4f98c5d60cbc294641240f91a52e1188b1d7f5f8@sha256:9bc7b998d7a5dae665047a727d4b6199e1c36012eeca7c20fa84d29bca25196f
 # Keycloak 26.8.2 with the reviewed Guava patch, built by .github/workflows/preview-identity-image.yml.
 keycloak=ghcr.io/notbs-org/preview-keycloak:src-c5c063b781caa933@sha256:341249183013f4d163b63526afdee3e9e569352b3aa7ceafa18e6f171308ec5e
 # Init service of deploy/compose.yaml (Coolify, Portainer), built by .github/workflows/init-image.yml
-nabs-init=ghcr.io/notbs-org/nabs-init:d62d03d4a9eed429ed7be80632502981fbb1a153@sha256:61c6d0f1cd3efdc09467490f90f571e653ea11118aed918b4dcbf535f97e0260
+nabs-init=ghcr.io/notbs-org/nabs-init:b1c2e4940c658ab25e0a1a789dbdac31646074bc@sha256:1c933a881d8151527dad580d9cdd42927779e4478b4f268f2daef5d8a0404aea

@@ -322,13 +322,35 @@ def users_and_roles(stack, call, article):
     api_accesses(stack, call, article, effect)
 
 
+def prepared_change(call, rpc, names):
+    """The program prepares an article once the company allows it; the person confirms it."""
+    if any(name.startswith("propose_") for name in names):
+        raise RuntimeError("A program may prepare changes although only reading is on")
+    call.ok(200, "PUT", "/v1/admin/mcp-access", {"enabled": True, "proposals": True})
+    if "propose_article" not in {tool["name"] for tool in rpc("tools/list")["tools"]}:
+        raise RuntimeError("The program is not offered propose_article")
+    sku = "MCP-" + secrets.token_hex(4).upper()
+    data = rpc("tools/call", {"name": "propose_article", "arguments": {
+        "language": "en", "sku": sku, "name": "Prepared over MCP"}})["structuredContent"]["data"]
+    if not data["prepared"]:
+        raise RuntimeError(f"propose_article prepared nothing: {data!r:.300}")
+    proposal = parse_qs(urlsplit(data["confirm_at"]).query)["proposal"][0]
+    stored = call.ok(200, "GET", f"/v1/workspace/proposals/{proposal}")
+    if (stored["status"], stored["details"]["program"]) != ("pending", "Stack test"):
+        raise RuntimeError(f"Unexpected proposal: {stored!r:.300}")
+    if call("GET", f"/v1/articles:find-by-sku?sku={sku}")[0] != 404:
+        raise RuntimeError("The article exists before the person confirmed it")
+    call.ok(201, "POST", f"/v1/workspace/proposals/{proposal}/confirmation")
+    call.ok(200, "GET", f"/v1/articles:find-by-sku?sku={sku}")
+
+
 def own_ai_program(stack, call, token, password):
     """A person's own AI program over MCP, from switched off to disconnected."""
     status, switch = call("GET", "/v1/admin/mcp-access")
     if status == 404:
         print("(h) MCP: the pinned Registry does not offer it yet; skipped", flush=True)
         return
-    if (status, switch) != (200, {"enabled": False}):
+    if status != 200 or any(switch.values()):
         raise RuntimeError(f"MCP access must be off by default: HTTP {status} {switch!r:.200}")
     site = Site(stack / "tls/ca.pem")
     site_json = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
@@ -393,6 +415,9 @@ def own_ai_program(stack, call, token, password):
     result = json.loads(rpc(program, "tools/call", {"name": "article_search", "arguments": {}})[2])
     if not result["result"]["structuredContent"]["data"]["total"]:
         raise RuntimeError(f"article_search over MCP found nothing: {result!r:.300}")
+    if "proposals" in switch:
+        prepared_change(call, lambda method, params=None: json.loads(
+            rpc(program, method, params)[2])["result"], names)
     if Api(site, program)("GET", "/v1/articles?limit=1")[0] != 401:
         raise RuntimeError("An API accepted a program's token")
     if rpc(token, "tools/list")[0] != 401:

@@ -284,7 +284,7 @@ steps and which services wait, start or are ready, and opens the application at 
 `nabsctl maintenance status` and service health before `nabsctl maintenance off`.
 System can briefly lose its connection when its own services restart.
 
-When platform `main` has a newer release (the agent fetches it hourly), the admin panel
+When platform `main` has a newer release (the agent looks every ten minutes), the admin panel
 offers to update the whole installation after a confirmation. The agent runs one fixed
 sequence: check free disk space (4 GiB), `nabsctl backup create`, fast-forward the platform
 checkout to the release tag, download the `nabsctl` of `nabsctl-latest` (checked against its

@@ -39,7 +39,7 @@ const WAIT_TIMEOUT: u64 = 300;
 const PULL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const MODEL_TIMEOUT: Duration = Duration::from_secs(60);
 /// How often the agent fetches platform main to look for a newer release.
-const RELEASE_CHECK: Duration = Duration::from_secs(60 * 60);
+const RELEASE_CHECK: Duration = Duration::from_secs(10 * 60);
 
 /// The services offered one at a time, named like their image in images.lock. Diagnostics
 /// (which would replace itself), Keycloak and the one-shot jobs follow `nabsctl update`.
@@ -792,7 +792,7 @@ pub fn serve(root: &Path, platform: &Path, peer_uid: u32) -> Result<(), StackErr
     listen(root, platform, peer_uid, true)
 }
 
-/// Check platform main for a newer release now and then every hour, in the background.
+/// Check platform main for a newer release now and then every ten minutes, in the background.
 fn check_releases(platform: PathBuf, latest: Arc<Mutex<Option<String>>>) {
     std::thread::spawn(move || {
         loop {

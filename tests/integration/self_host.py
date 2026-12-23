@@ -476,7 +476,7 @@ def prove(nabsctl, stack):
     if status != 200 or json.loads(oidc)["issuer"] != f"https://{HOST}/realms/nabs":
         raise RuntimeError("The Workspace does not offer the Keycloak sign-in")
     config = json.loads(oidc)
-    if set(config) != {"issuer", "clientId", "workspaceOrigin", "workspaceAssistant"}:
+    if set(config) != {"issuer", "clientId", "workspaceOrigin", "workspaceAssistant", "workspaceDemo"}:
         raise RuntimeError(f"The core Workspace needs sign-in settings without purchasing reminders: {config!r}")
 
     for path in ("/admin/master/console/", "/realms/master/.well-known/openid-configuration",

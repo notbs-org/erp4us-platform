@@ -556,6 +556,7 @@ pub(crate) struct Stack {
     pub(crate) dir: PathBuf,
     install: Install,
     pub(crate) deployment_id: Uuid,
+    disposable: bool,
     pub(crate) project: String,
     pub(crate) platform: PathBuf,
 }
@@ -649,6 +650,7 @@ impl Stack {
         Ok(Self {
             dir,
             install,
+            disposable: config.disposable(),
             deployment_id: config.deployment_id(),
             project: format!("nabs-{}", config.deployment_id().simple()),
             platform,
@@ -1059,7 +1061,7 @@ fn start(stack: &Stack, options: &UpOptions, recreate: bool) -> Result<UpReport,
         sources,
         expose_keycloak_admin: options.expose_keycloak_admin,
     };
-    generate::workspace_config(&stack.dir, &selection)?;
+    generate::workspace_config(&stack.dir, &selection, stack.disposable)?;
     stack.save(&selection)?;
 
     if !builds.is_empty() {

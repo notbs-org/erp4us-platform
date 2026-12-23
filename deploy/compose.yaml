@@ -16,7 +16,7 @@
 
 services:
   nabs-init:
-    image: ghcr.io/notbs-org/nabs-init:0682555c2f0ba537593118ab81f2127bea730e87@sha256:31fa9b07a5dc7c1333d849732ee0db78273fdd9c0246ef6c4a294478412d137f
+    image: ghcr.io/notbs-org/nabs-init:3e344516a15bcf8144b20a232c037ba97b890869@sha256:5215be2e5d00b54b16e363ade5712eea577e5b237b4106b661ff5c654f721743
     restart: "no"
     read_only: true
     cap_drop:
@@ -909,7 +909,7 @@ services:
   ui:
     security_opt:
     - no-new-privileges:true
-    image: ghcr.io/notbs-org/workspace-ui:1803bf2eacc83afccb981fa827e031c28e8b4563@sha256:bc449e60cd910d70b0dcb436e9bceb73bce35fc2d4f31c9a303e1b4f82f57384
+    image: ghcr.io/notbs-org/workspace-ui:1160d99cd64708ab1d5106262ee33114f1b83d47@sha256:0ce5872f7c5382547869921d41da0086e2c8c682990c252d6eca8ed3daa24d30
     restart: unless-stopped
     tmpfs:
     - /tmp:uid=101,gid=101,mode=0700

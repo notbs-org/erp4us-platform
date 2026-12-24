@@ -83,7 +83,7 @@ Path(sys.argv[1]).write_text(json.dumps({
     "loginTheme": "nabs-v1", "internationalizationEnabled": True,
     "supportedLocales": ["en", "de"], "defaultLocale": "en", "resetPasswordAllowed": True,
     "clients": [{
-        "clientId": "theme-browser", "protocol": "openid-connect",
+        "clientId": "theme-browser", "description": "Synthetic <b>Works</b>\nPlant North", "protocol": "openid-connect",
         "publicClient": True, "standardFlowEnabled": True,
         "directAccessGrantsEnabled": False, "implicitFlowEnabled": False,
         "redirectUris": [f"http://127.0.0.1:{os.environ['NABS_THEME_CALLBACK_PORT']}/return"],

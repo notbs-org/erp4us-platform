@@ -77,6 +77,9 @@ fn plan_does_not_create_files_and_init_is_idempotent() {
     assert_eq!(config["profile"], "production");
     assert_eq!(config["channel"], "stable");
     assert_eq!(result(run(&root, &["config", "validate"]))["valid"], true);
+    let platform = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let status = result(run(&root, &["--platform-dir", platform, "status"]));
+    assert_eq!(status["started"], false);
 }
 
 #[test]

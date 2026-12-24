@@ -415,6 +415,13 @@ fn run(
         }
         Command::Status => {
             let result = stack::status(root, platform)?;
+            if !result.started {
+                return write_result(
+                    output,
+                    &result,
+                    format_args!("Not started yet; run `nabsctl up`.\nURL: {}", result.url),
+                );
+            }
             let checkout = result
                 .checkout_release
                 .as_deref()

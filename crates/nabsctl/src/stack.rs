@@ -1463,7 +1463,12 @@ pub fn access(
     command: &AccessCommand,
 ) -> Result<serde_json::Value, StackError> {
     let stack = Stack::open(root, platform)?;
-    access::run(&stack, command)
+    let mut answer = access::run(&stack, command)?;
+    if let Some(token) = answer["invitation"]["token"].as_str() {
+        let origin = origin(&stack.install.host, stack.install.port);
+        answer["invitation"]["link"] = format!("{origin}/invitation#{token}").into();
+    }
+    Ok(answer)
 }
 
 /// Run any `docker compose` subcommand against the stack (logs, ps, exec, ...).

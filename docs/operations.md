@@ -86,7 +86,7 @@ Registry logs each call as `mcp_tool_called` with the person, program and tool, 
 
 For the first administrator and for scripts, the same works on the command line while
 the stack runs: `nabsctl user add --email E --first-name F --last-name L --role purchasing`
-(prints the first password once), `nabsctl user remove --email E`, `nabsctl user list` and
+(prints once the link with which the person sets a password), `nabsctl user remove --email E`, `nabsctl user list` and
 `nabsctl role list`. They run Registry's own checks inside its container, so the last user
 administrator cannot be removed there either (exit status 10).
 

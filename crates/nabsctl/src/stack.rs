@@ -1303,6 +1303,8 @@ pub(crate) fn deviations(platform: &Path, selection: &Selection) -> Vec<&'static
 #[derive(Serialize)]
 pub struct StatusReport {
     pub url: String,
+    /// False until the first `nabsctl up`.
+    pub started: bool,
     /// The release the stack was started with; none for a development build.
     pub release: Option<String>,
     /// The release of the platform checkout when it differs: `nabsctl update` installs it.
@@ -1322,6 +1324,7 @@ pub fn status(root: &Path, platform: &Path) -> Result<StatusReport, StackError> 
     let checkout = crate::release::checkout(&stack.platform);
     Ok(StatusReport {
         url: origin(&stack.install.host, stack.install.port),
+        started: stack.dir.join("selection.json").try_exists()?,
         checkout_release: checkout.filter(|name| Some(name) != selection.release.as_ref()),
         differs_from_release: deviations(&stack.platform, &selection),
         expiring_certificates: generate::expiring(&stack.dir, OffsetDateTime::now_utc()),

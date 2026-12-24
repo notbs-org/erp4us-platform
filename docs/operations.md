@@ -175,7 +175,7 @@ file overrides its default. `nabsctl` writes 32,768 input tokens for the `assist
 limits (`rpm`, `global_max_parallel_requests`): keep them at least as high. With a value outside these bounds the assistant stays off
 (invalid limits).
 
-For file-managed company mail, `secrets/mail.json` (or the file named by `NABS_DOCUMENTS_MAIL_FILE` in `compose.env`) lists the companies' mailboxes; keep it outside Git, then run `nabsctl up` with your usual profiles and test each mailbox in Administration. A company has 1 to 20 mailboxes, each with one or more purposes: `sales`, `purchasing`, `invoices_in` (supplier invoices), `invoices_out` (own invoices and reminders), `service` and `general`. Received mail is routed to the people of its purpose; sent mail leaves from the first enabled mailbox with the matching purpose, else from one with `general`, else from the first enabled mailbox. One mailbox may carry every purpose, or the company splits them:
+For file-managed company mail, `secrets/mail.json` (or the file named by `NABS_DOCUMENTS_MAIL_FILE` in `compose.env`) lists the companies' mailboxes; keep it outside Git, then run `nabsctl up` with your usual profiles and test each mailbox in Administration. A company has 1 to 20 mailboxes, each with one or more purposes: `sales`, `purchasing`, `invoices_in` (supplier invoices), `invoices_out` (own invoices and reminders), `service` and `general`. Received mail is routed to the people of its purpose; sent mail leaves from the first enabled mailbox with the matching purpose, else from one with `general`; without either it is not sent. One mailbox may carry every purpose, or the company splits them:
 
 ```json
 [{"tenant_id": "…", "organization_id": "…", "mailboxes": [

@@ -1,0 +1,24 @@
+/* An own file: browsers and Keycloak keep an earlier release's nabs.css for weeks. */
+
+/* The installation's own text comes from the footer hook but reads between heading and form. */
+#keycloak-bg .pf-v5-c-login__main:has(.nabs-sign-in-text) {
+    display: flex;
+    flex-direction: column;
+}
+
+#keycloak-bg :has(> .nabs-sign-in-text) {
+    display: contents;
+}
+
+#keycloak-bg .pf-v5-c-login__main:has(.nabs-sign-in-text) > .pf-v5-c-login__main-header {
+    order: -2;
+}
+
+#keycloak-bg .nabs-sign-in-text {
+    order: -1;
+    margin: 0;
+    padding: 0 clamp(1rem, 5vw, 2rem) 1rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    white-space: pre-line;
+}

@@ -19,7 +19,7 @@ pub enum AccessCommand {
         last_name: String,
         roles: Vec<String>,
         /// A password that stays (from an operator file); sent on standard input, never as an
-        /// argument. Without it Registry generates a first password.
+        /// argument. Without it the person sets a password with a link.
         password: Option<String>,
     },
     RemoveUser {

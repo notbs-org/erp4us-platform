@@ -124,6 +124,23 @@ def form(html):
     return relative(unescape(match.group(1)))
 
 
+def accept(site, token, email):
+    """The invited person sets a password with the link, which then ends."""
+    headers = {"Content-Type": "application/json"}
+    post = lambda action, body: site.request(
+        "POST", f"/v1/registry/invitations:{action}", json.dumps(body), headers)
+    status, _, body = post("read", {"token": token})
+    if status != 200 or json.loads(body)["email"] != email:
+        raise RuntimeError(f"The invitation does not name {email}: HTTP {status} {body[:200]!r}")
+    password = secrets.token_urlsafe(18)
+    # Keycloak's policy refuses the user name; the link works once.
+    for choice, expected in ((email, 422), (password, 204), (password, 404)):
+        status, _, body = post("accept", {"token": token, "password": choice})
+        if status != expected:
+            raise RuntimeError(f"Accepting the invitation: HTTP {status} instead of {expected} {body[:200]!r}")
+    return password
+
+
 def sign_in(site, username, password, shows=None):
     """Authorization code flow with PKCE through Keycloak's own pages, as a browser does; the
     login page must contain `shows` if given."""
@@ -301,7 +318,7 @@ def users_and_roles(stack, call, article):
     added = call.ok(201, "POST", "/v1/admin/users", {
         "first_name": "Lena", "last_name": "Lager", "email": email, "roles": ["warehouse"]})
     user = added["user"]["id"]
-    token, _ = sign_in(Site(stack / "tls/ca.pem"), email, added["first_password"])
+    token, _ = sign_in(Site(stack / "tls/ca.pem"), email, accept(call.site, added["invitation"]["token"], email))
     worker = Api(call.site, token)
     if not eventually(lambda: worker("GET", f"/v1/articles/{article}")[0] == 200, effect):
         raise RuntimeError("The warehouse role does not let the new user read articles")
@@ -478,7 +495,11 @@ def command_line(nabsctl, stack):
     email = f"mia.muster.{uuid4().hex[:8]}@example.com"
     added = json_of("user", "add", "--email", email, "--first-name", "Mia", "--last-name", "Muster",
                     "--role", "purchasing")
-    sign_in(Site(stack / "tls/ca.pem"), email, added["first_password"])
+    link = added["invitation"]["link"]
+    if not link.startswith(f"https://{HOST}"):
+        raise RuntimeError(f"nabsctl user add prints a link to another address: {link}")
+    site = Site(stack / "tls/ca.pem")
+    sign_in(site, email, accept(site, link.partition("#")[2], email))
     listed = {user["username"]: user for user in json_of("user", "list")["users"]}
     if listed.get(email, {}).get("roles") != ["purchasing"]:
         raise RuntimeError(f"nabsctl user list does not show the new user: {sorted(listed)}")

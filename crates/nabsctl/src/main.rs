@@ -216,7 +216,7 @@ enum BackupCommand {
 
 #[derive(Subcommand)]
 enum UserCommand {
-    /// Create a Keycloak account with a first password (shown once) and give it roles.
+    /// Create an account, give it roles and print the link with which the person sets a password.
     Add {
         #[arg(long)]
         email: String,
@@ -871,12 +871,12 @@ fn roles_of(value: &serde_json::Value) -> String {
 fn added_user(answer: &serde_json::Value) -> String {
     let user = &answer["user"];
     format!(
-        "Added {} ({} {}) with {}.\nFirst password (shown only now; Keycloak asks for a new one at the first sign-in): {}\nTakes effect within {} seconds.",
+        "Added {} ({} {}) with {}.\nLink to set the password (shown only now; works once, for seven days): {}\nTakes effect within {} seconds.",
         text(&user["username"]),
         text(&user["first_name"]),
         text(&user["last_name"]),
         roles_of(&user["roles"]),
-        text(&answer["first_password"]),
+        text(&answer["invitation"]["link"]),
         answer["takes_effect_within_seconds"],
     )
 }

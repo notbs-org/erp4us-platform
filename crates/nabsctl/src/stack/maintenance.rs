@@ -18,6 +18,16 @@ pub struct Notice {
     pub expected_end: Option<String>,
 }
 
+impl Notice {
+    /// When it started, in the form `--until` takes.
+    pub fn started(&self) -> String {
+        OffsetDateTime::from_unix_timestamp(self.started_at)
+            .ok()
+            .and_then(|at| at.format(&Rfc3339).ok())
+            .unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Status {
     #[serde(flatten)]
@@ -401,6 +411,11 @@ mod tests {
         let status = switch.status().unwrap().unwrap();
         assert_eq!(status.started_by, "operator");
         assert_eq!(status.notice.reason, "Restore");
+        let start = Notice {
+            started_at: 1_798_084_800,
+            ..status.notice
+        };
+        assert_eq!(start.started(), "2026-12-24T04:00:00Z");
         switch.off().unwrap();
         assert!(switch.status().unwrap().is_none());
     }

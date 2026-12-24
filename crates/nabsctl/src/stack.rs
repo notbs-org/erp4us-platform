@@ -62,7 +62,7 @@ pub enum StackError {
     #[error("no stack has been generated; run nabsctl init first")]
     NotInitialized,
     #[error(
-        "the stack was generated for {0}; remove the deployment directory to start over with other settings"
+        "the stack was generated for {0}; its host, port and listen address cannot change. To start over, run nabsctl down --volumes and then remove the deployment directory. This deletes all data, and that directory also holds the backups: copy them elsewhere first"
     )]
     Conflict(String),
     #[error("the stack directory is incomplete, not private or was changed by hand")]

@@ -127,6 +127,12 @@ test('real Keycloak desktop theme leaves rejected and successful OIDC flows inta
       );
     });
     expect(hasDecor).toBe(true);
+    // The installation's own text stays text, above the form.
+    const text = page.getByText('Synthetic <b>Works</b>');
+    await expect(text).toContainText('Plant North');
+    expect((await text.boundingBox()).y).toBeLessThan(
+      (await page.locator('#username').boundingBox()).y,
+    );
     await expect(page.locator('.nabs-footer a')).toHaveAttribute(
       'href',
       'https://notbs.org/docs/',

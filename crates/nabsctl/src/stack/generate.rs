@@ -549,8 +549,8 @@ fn realm(install: &Install, origin: &str, password: &str) -> Value {
             "id": install.admin_subject,
             "username": "admin",
             "enabled": true,
-            "firstName": "System",
-            "lastName": "Administrator",
+            "firstName": "Admin",
+            "lastName": "System",
             "email": format!("admin@{}", install.host),
             "emailVerified": true,
             // An import does not add the default roles; without them Keycloak refuses the

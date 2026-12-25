@@ -7,12 +7,16 @@ Sales (and Procurement, Documents, Manufacturing and Registry when they run and 
 fill them), and deletes the
 client again. Standard input: one JSON line with username, password, tenant and `companies`:
 the demo companies the temporary administrator may fill, each a seed profile and its
-organization, the installation's own first. A profile this release's seed lacks is left out.
+organization, the installation's own first. `warehouse` names the demo person who books the
+stock: they get a new random password, so that the journal keeps a name when the administrator is
+gone. With `people` (username and password each) nothing is loaded: each of them only gets
+working time of their own in those companies. A profile this release's seed lacks is left out.
 Standard output: the seed's JSON summary of the first company, with `companies` listing each
 loaded company. Exit status 3: a company already has data of its own. Environment (from identity-setup): KEYCLOAK_URL,
 KEYCLOAK_ADMIN_PASSWORD. Prints no secret.
 """
 
+import datetime
 import json
 import os
 import secrets
@@ -24,6 +28,7 @@ import urllib.request
 
 sys.path.insert(0, "/opt/nabs/seed")
 import seed_master_data  # noqa: E402
+from seed_master_data import Client  # noqa: E402
 
 KEYCLOAK = os.environ["KEYCLOAK_URL"].rstrip("/")
 REALM = "nabs"
@@ -65,6 +70,42 @@ def ok(result, what):
     return body
 
 
+def sign_in(client_id, username, password):
+    return call("POST", f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/token", form={
+        "grant_type": "password", "client_id": client_id, "username": username, "password": password})
+
+
+def warehouse_token(admin, client_id, username):
+    """Sign the warehouse person in with a password nobody else knows; none if that fails."""
+    users = f"{KEYCLOAK}/admin/realms/{REALM}/users"
+    status, found = call("GET", f"{users}?exact=true&username={urllib.parse.quote(username)}", admin)
+    if status != 200 or not found:
+        return None
+    password = secrets.token_hex(24)
+    call("PUT", f"{users}/{found[0]['id']}/reset-password", admin,
+         {"type": "password", "value": password, "temporary": False})
+    status, answer = sign_in(client_id, username, password)
+    return answer["access_token"] if status == 200 else None
+
+
+def own_weeks(config, companies, client_id):
+    """A nicety: whoever cannot sign in or record working time goes without."""
+    import demo_functions
+    filled = 0
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    for person in config["people"]:
+        status, answer = sign_in(client_id, person["username"], person["password"])
+        if status != 200:
+            continue
+        for profile, organization in companies:
+            registry = Client(OPTIONAL["registry"][0], config["tenant"], organization, answer["access_token"])
+            try:
+                filled += demo_functions.own_week(registry, profile, person["username"], today)
+            except seed_master_data.SeedError as error:
+                print(f"demo-data: no working time for {person['username']}: {error}", file=sys.stderr)
+    print(json.dumps({"state": "loaded", "own_weeks": filled}))
+
+
 def main():
     config = json.loads(sys.stdin.readline())
     companies = [(company["profile"], company["organization"]) for company in config["companies"]
@@ -89,9 +130,12 @@ def main():
     }), "creating the temporary client")
     created = ok(call("GET", f"{clients}?clientId={client_id}", admin), "finding the temporary client")
     try:
-        token = ok(call("POST", f"{KEYCLOAK}/realms/{REALM}/protocol/openid-connect/token", form={
-            "grant_type": "password", "client_id": client_id, "username": config["username"],
-            "password": config["password"]}), "the temporary sign-in")["access_token"]
+        if config.get("people"):
+            own_weeks(config, companies, client_id)
+            return
+        token = ok(sign_in(client_id, config["username"], config["password"]),
+                   "the temporary sign-in")["access_token"]
+        warehouse = config.get("warehouse") and warehouse_token(admin, client_id, config["warehouse"])
         extra = []
         optional = []
         for name in getattr(seed_master_data, "HISTORY_SERVICES", ()):
@@ -104,6 +148,8 @@ def main():
             optional.append(url + reader)
             extra += [f"--{name}-url", url]
         os.environ["NABS_SEED_TOKEN"] = token
+        if warehouse:
+            os.environ["NABS_SEED_WAREHOUSE_TOKEN"] = warehouse
         loaded = []
         for profile, organization in companies:
             # Registry's role assignment reaches every owner within seconds, but each owner
@@ -116,6 +162,13 @@ def main():
             while any(call("GET", url, token, headers=scope)[0] not in accepted for url, accepted in readers):
                 if time.monotonic() > deadline:
                     sys.exit("demo-data: the temporary administrator got no permissions")
+                time.sleep(1)
+            while warehouse and call("GET", readers[1][0], warehouse, headers=scope)[0] != 200:
+                if time.monotonic() > deadline:
+                    # The administrator books instead.
+                    del os.environ["NABS_SEED_WAREHOUSE_TOKEN"]
+                    warehouse = None
+                    break
                 time.sleep(1)
             summary = seed_master_data.main([
                 "--base-url", MASTER_DATA, "--inventory-url", INVENTORY,

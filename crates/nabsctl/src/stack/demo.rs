@@ -8,8 +8,10 @@
 //!
 //! The seed ships in the Master Data image; it runs in a one-off Python container on the
 //! stack's network as a temporary administrator that exists only for this run (a Registry
-//! user with a random password and a Keycloak client that the runner deletes again). Roles,
-//! users and passwords are the operator's configuration.
+//! user with a random password and a Keycloak client that the runner deletes again). The stock
+//! is booked by a demo person of the warehouse who stays, so that the journal names someone;
+//! nobody knows their password. Roles, users and passwords are the operator's configuration.
+//! The file's users also get some working time of their own.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -312,6 +314,9 @@ pub fn demo_data(
             if disposable {
                 public_demo(&stack, file.public_demo(&passwords))?;
             }
+            if state == "loaded" && !file.users.is_empty() {
+                own_weeks(&stack, &runner, &file, &passwords, &others)?;
+            }
             applied
         }
         None => (Vec::new(), Vec::new()),
@@ -331,8 +336,8 @@ pub fn demo_data(
     })
 }
 
-/// Run the seed as a temporary administrator that is removed again in every case.
-fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
+/// The seed's files out of the Master Data image, for the runner.
+fn seed_files(stack: &Stack) -> Result<tempfile::TempDir, StackError> {
     let copy = tempfile::Builder::new()
         .prefix(".demo-seed-")
         .tempdir_in(&stack.dir)?;
@@ -346,6 +351,76 @@ fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
     let mut command = stack.compose(&selection);
     command.arg("cp").arg(SEED_IN_IMAGE).arg(copy.path());
     run(command, "cp", std::time::Duration::from_secs(120))?;
+    Ok(copy)
+}
+
+/// The names of the accounts there are, in lower case.
+fn accounts(stack: &Stack) -> Result<BTreeSet<String>, StackError> {
+    let listed = access::run(stack, &AccessCommand::ListUsers)?;
+    Ok(listed["users"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|user| user["username"].as_str())
+        .map(str::to_lowercase)
+        .collect())
+}
+
+/// Lars Lager works in the warehouse of every demo company and books its stock.
+fn warehouse_person(stack: &Stack, companies: &[(&str, Uuid)]) -> Result<String, StackError> {
+    let email = format!("lars.lager@{}", stack.install.host);
+    let roles = vec!["warehouse".to_owned()];
+    if !accounts(stack)?.contains(&email.to_lowercase()) {
+        access::run(
+            stack,
+            &AccessCommand::AddUser {
+                email: email.clone(),
+                first_name: "Lars".into(),
+                last_name: "Lager".into(),
+                roles: roles.clone(),
+                password: Some(random_hex(24)?),
+            },
+        )?;
+    }
+    for (_, organization) in companies {
+        let assign = AccessCommand::AssignUser {
+            email: email.clone(),
+            roles: roles.clone(),
+        };
+        access::run_in(stack, &assign, *organization)?;
+    }
+    Ok(email)
+}
+
+/// Gives the file's users some working time of their own, so that their week is not empty.
+fn own_weeks(
+    stack: &Stack,
+    runner: &Path,
+    file: &UsersFile,
+    passwords: &[String],
+    others: &[Uuid],
+) -> Result<(), StackError> {
+    let people: Vec<Value> = file
+        .users
+        .iter()
+        .zip(passwords)
+        .map(
+            |(user, password)| json!({"username": user.email.to_lowercase(), "password": password}),
+        )
+        .collect();
+    let own = stack.install.company.organization;
+    let companies: Vec<(&str, Uuid)> = demo_companies(own)
+        .into_iter()
+        .filter(|(_, organization)| *organization == own || others.contains(organization))
+        .collect();
+    let copy = seed_files(stack)?;
+    let config = json!({"people": people});
+    run_seed(stack, runner, copy.path(), config, &companies).map(drop)
+}
+
+/// Run the seed as a temporary administrator that is removed again in every case.
+fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
+    let copy = seed_files(stack)?;
 
     let email = format!("nabsctl-seed-{}@{}", random_hex(4)?, stack.install.host);
     let password = random_hex(24)?;
@@ -376,7 +451,12 @@ fn seed(stack: &Stack, runner: &Path) -> Result<(String, Value), StackError> {
                 .is_ok()
         })
         .collect();
-    let outcome = run_seed(stack, runner, copy.path(), (&email, &password), &companies);
+    let outcome = warehouse_person(stack, &companies).and_then(|warehouse| {
+        let config = json!({
+            "username": email, "password": password, "warehouse": warehouse,
+        });
+        run_seed(stack, runner, copy.path(), config, &companies)
+    });
     let removed = access::run(
         stack,
         &AccessCommand::RemoveUser {
@@ -407,7 +487,7 @@ fn run_seed(
     stack: &Stack,
     runner: &Path,
     copy: &Path,
-    (email, password): (&str, &str),
+    mut config: Value,
     companies: &[(&str, Uuid)],
 ) -> Result<(String, Value), StackError> {
     let selection = stack.selection()?;
@@ -431,12 +511,8 @@ fn run_seed(
         .iter()
         .map(|(profile, organization)| json!({"profile": profile, "organization": organization}))
         .collect();
-    let config = json!({
-        "username": email,
-        "password": password,
-        "tenant": stack.install.company.tenant,
-        "companies": companies,
-    });
+    config["tenant"] = json!(stack.install.company.tenant);
+    config["companies"] = json!(companies);
     if let Some(mut stdin) = child.stdin.take() {
         // A runner that exits before reading reports through its exit status.
         let _ = writeln!(stdin, "{config}");
@@ -495,14 +571,7 @@ fn apply_users(
     let mut users = Vec::new();
     if !file.users.is_empty() {
         let known = access::run(stack, &AccessCommand::ListRoles)?;
-        let listed = access::run(stack, &AccessCommand::ListUsers)?;
-        let existing: BTreeSet<String> = listed["users"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|user| user["username"].as_str())
-            .map(str::to_lowercase)
-            .collect();
+        let existing = accounts(stack)?;
         for (user, password) in file.users.iter().zip(passwords) {
             let outcome = if existing.contains(&user.email.to_lowercase()) {
                 "exists"

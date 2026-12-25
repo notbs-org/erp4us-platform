@@ -91,16 +91,18 @@ def warehouse_token(admin, client_id, username):
 def own_weeks(config, companies, client_id):
     """A nicety: whoever cannot sign in or record working time goes without."""
     import demo_functions
+    # The seed comes with the installed release, which can be older than this file.
+    own_week = getattr(demo_functions, "own_week", None)
     filled = 0
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    for person in config["people"]:
+    for person in config["people"] if own_week else ():
         status, answer = sign_in(client_id, person["username"], person["password"])
         if status != 200:
             continue
         for profile, organization in companies:
             registry = Client(OPTIONAL["registry"][0], config["tenant"], organization, answer["access_token"])
             try:
-                filled += demo_functions.own_week(registry, profile, person["username"], today)
+                filled += own_week(registry, profile, person["username"], today)
             except seed_master_data.SeedError as error:
                 print(f"demo-data: no working time for {person['username']}: {error}", file=sys.stderr)
     print(json.dumps({"state": "loaded", "own_weeks": filled}))

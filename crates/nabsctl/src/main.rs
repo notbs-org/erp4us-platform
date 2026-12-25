@@ -192,6 +192,7 @@ enum Command {
 
 #[derive(Subcommand)]
 enum MaintenanceCommand {
+    /// Show everyone the maintenance page.
     On {
         /// Public message shown to everyone.
         #[arg(long)]
@@ -200,7 +201,9 @@ enum MaintenanceCommand {
         #[arg(long)]
         until: Option<String>,
     },
+    /// Open the installation again.
     Off,
+    /// Show whether maintenance is on, since when, why and who started it.
     Status,
 }
 
@@ -404,10 +407,10 @@ fn run(
                     output,
                     &state,
                     format_args!(
-                        "Maintenance: on\nReason: {}\nStarted by: {}\nStarted at (Unix seconds): {}\nExpected end: {}",
+                        "Maintenance: on\nReason: {}\nStarted by: {}\nStarted at: {}\nExpected end: {}",
                         state.notice.reason,
                         state.started_by,
-                        state.notice.started_at,
+                        state.notice.started(),
                         state.notice.expected_end.as_deref().unwrap_or("—")
                     ),
                 ),

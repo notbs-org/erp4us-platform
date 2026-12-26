@@ -1,7 +1,7 @@
 """Synthetic OpenAI-compatible upstream for the local LiteLLM gateway.
 
 Adapted from the infrastructure model-gateway mock. It needs no credential, has no
-upstream, never logs bodies and speaks the Registry assistant's JSON reply contract:
+upstream, never logs bodies and talks to the Registry assistant like a model does:
 the first turn calls article_search with a word from the question, the next turn
 answers from the returned matches. Anything else gets {"ok": true}. /v1/embeddings
 answers with deterministic vectors: each word adds to one of DIMENSIONS numbers.
@@ -27,26 +27,22 @@ FILLER = {"which", "what", "show", "find", "list", "have", "has", "with", "the",
 
 def reply(messages):
     system = next((m["content"] for m in messages if m.get("role") == "system"), "")
-    try:
-        turn = json.loads(messages[-1]["content"])
-        question, results = turn["question"], turn["tool_results"]
-    except (KeyError, TypeError, ValueError):
-        return {"ok": True}
-    if "article_search" not in system or not isinstance(question, str):
-        return {"action": "unsupported"}
+    question = messages[-1].get("content")
+    if "<tool_call>" not in system or not isinstance(question, str):
+        return json.dumps({"ok": True})
+    results = re.findall(r"<tool_response name=\"article_search\">\n(.*)\n</tool_response>", question)
+    if "article_search" not in system:
+        return "What do you mean?"
     if not results:
         words = [w for w in re.findall(r"[\w-]{3,}", question) if w.lower() not in FILLER]
-        return {"action": "call_tool", "tool": "article_search",
-                "arguments": {"text": words[-1] if words else question.strip()}}
-    step = results[0]
-    data = step.get("data") or {}
+        call = {"name": "article_search", "arguments": {"text": words[-1] if words else question.strip()}}
+        return f"<tool_call>{json.dumps(call)}</tool_call>"
+    data = json.loads(results[0]).get("data") or {}
     matches = data.get("rows") or data.get("matches") or []
     if not matches:
-        answer = "The synthetic model found no matching Article."
-    else:
-        first = matches[0]
-        answer = f"Synthetic answer: {first.get('sku')} is {first.get('name')}."
-    return {"action": "final", "answer": answer, "evidence": [step.get("step", 1)]}
+        return "The synthetic model found no matching Article."
+    first = matches[0]
+    return f"Synthetic answer: {first.get('sku')} is {first.get('name')}."
 
 
 def vector(text):
@@ -111,7 +107,7 @@ class Mock(BaseHTTPRequestHandler):
             # About 2.5 bytes per token, like real tokenizers and the Registry's own estimate.
             size = sum(len(str(m.get("content", "")).encode()) for m in messages)
             input_tokens = -(-size * 2 // 5) + 12
-            content = json.dumps(reply(messages))
+            content = reply(messages)
         except (AttributeError, KeyError, TypeError, ValueError):
             self.send(400, {"error": {"message": "Invalid fixture request"}})
             return

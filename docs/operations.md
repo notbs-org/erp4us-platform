@@ -164,14 +164,16 @@ token, less the template), so no byte limit is needed. The `assistant` and `reas
 routes take up to 131,072, for example 64,000 for the assistant and 128,000 for reasoning
 when the provider's models allow it; the `fast` route takes up to 32,768.
 `model.assistant.limits` bounds one question. Without a value there, the defaults
-apply: 6 model calls (`max_model_calls`, at most 8), 5 tool calls (`max_tool_calls`, at most
-6), 60 s (`deadline_ms`: 60000, at most 120000), 1,536 output tokens per call
-(`max_output_tokens`, 16–4,096), 65,536 tokens per question (`max_request_tokens`) and
-524,288 per session (`session_token_limit`), 8 questions at a time (`max_concurrent`) and
+apply: 8 model calls (`max_model_calls`, at most 12), 12 tool calls (`max_tool_calls`, at most
+16), 90 s (`deadline_ms`: 90000, at most 120000), 1,536 output tokens per call
+(`max_output_tokens`, 16–4,096), 131,072 tokens per question (`max_request_tokens`) and
+1,048,576 per session (`session_token_limit`), 8 questions at a time (`max_concurrent`) and
 120 model calls a minute (`model_calls_per_minute`). `max_input_bytes` (2,048–1,048,576) is
 optional and only lowers the prompt size derived from the profile. A value written in the
 file overrides its default. `nabsctl` writes 32,768 input tokens for the `assistant` and
-`reasoning` routes; lower them for a model with a smaller context. The gateway file has its own
+`reasoning` routes, enough for the full description of what the assistant can do; below about
+20,000 it gets a short one and understands less, so lower them only for a model with a smaller
+context. The gateway file has its own
 limits (`rpm`, `global_max_parallel_requests`): keep them at least as high. With a value outside these bounds the assistant stays off
 (invalid limits).
 
